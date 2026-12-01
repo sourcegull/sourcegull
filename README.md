@@ -232,9 +232,8 @@ fresh install, next to GitLab on one host with 6 CPUs and 24 GB of memory.
 
 ## Contributing
 
-Bug reports and pull requests are welcome. [docs/development.md](docs/development.md) covers the
-Docker development setup, tests, benchmarks and conventions. Run `scripts/dev check` before
-sending a change.
+Bug reports and pull requests are welcome. See the [contributing guide](CONTRIBUTING.md) for
+PR requirements and the [development guide](docs/development.md) for setup, tests and benchmarks.
 
 ## Licence
 
