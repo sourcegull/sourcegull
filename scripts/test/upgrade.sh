@@ -64,7 +64,7 @@ NAMESPACE=sourcegull-upgrade
 KIND_VERSION=v0.29.0
 # bash, curl, kubectl and helm: runs smoke.sh and drives the kind cluster.
 TOOLS_IMAGE=quay.io/helmpack/chart-testing:v3.12.0
-AUX_IMAGES=(postgres:18.6-alpine busybox:1.37 curlimages/curl:8.11.1)
+AUX_IMAGES=(postgres:18.6-alpine postgres:18.7-alpine busybox:1.37 curlimages/curl:8.11.1)
 
 log() { echo "== $*"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }

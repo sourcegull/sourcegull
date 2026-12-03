@@ -92,7 +92,11 @@ fn body(rng: &mut Lcg, words: usize) -> String {
     let mut s = String::new();
     for _ in 0..words {
         s.push_str(WORDS[rng.next() % WORDS.len()]);
-        s.push(if rng.next() % 5 == 0 { '\n' } else { ' ' });
+        s.push(if rng.next().is_multiple_of(5) {
+            '\n'
+        } else {
+            ' '
+        });
     }
     s
 }

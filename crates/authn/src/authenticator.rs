@@ -384,16 +384,16 @@ impl Authenticator {
         let address = client_address(client_ip);
         let users = self.inner.db.users();
         let mut user = users.get_by_username(login).await?;
-        if user.is_none() && login.contains('@') {
-            if let Some(id) = self
+        if user.is_none()
+            && login.contains('@')
+            && let Some(id) = self
                 .inner
                 .db
                 .user_emails()
                 .user_by_verified_email(login)
                 .await?
-            {
-                user = users.get_by_id(id).await?;
-            }
+        {
+            user = users.get_by_id(id).await?;
         }
         let locked = match &user {
             Some(u) => users.login_locked_until(u.id, &address).await?,

@@ -140,10 +140,11 @@ fn has_left_trim(s: &str) -> bool {
 /// Whether `s` starts with the right delimiter, and whether that has a trim marker.
 fn at_right_delim(s: &str) -> (bool, bool) {
     let mut it = s.chars();
-    if let (Some(a), Some('-')) = (it.next(), it.next()) {
-        if is_space(a) && s[a.len_utf8() + 1..].starts_with(RIGHT_DELIM) {
-            return (true, true);
-        }
+    if let (Some(a), Some('-')) = (it.next(), it.next())
+        && is_space(a)
+        && s[a.len_utf8() + 1..].starts_with(RIGHT_DELIM)
+    {
+        return (true, true);
     }
     (s.starts_with(RIGHT_DELIM), false)
 }

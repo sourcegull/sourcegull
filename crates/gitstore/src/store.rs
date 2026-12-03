@@ -690,10 +690,10 @@ impl GitStore {
                 Err(e) => {
                     tracing::warn!(repo = %repo, ?task, error = %e, "janitor task failed");
                     // A failing gc often means corruption; confirm with fsck.
-                    if let Ok(o) = self.run_janitor(repo, JanitorTask::Fsck).await {
-                        if o.corrupt {
-                            corrupt.push(repo);
-                        }
+                    if let Ok(o) = self.run_janitor(repo, JanitorTask::Fsck).await
+                        && o.corrupt
+                    {
+                        corrupt.push(repo);
                     }
                 }
             }

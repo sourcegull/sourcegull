@@ -46,7 +46,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
-gix = { version = "0.89", default-features = false, features = ["sha1"] }
+gix = { version = "0.91", default-features = false, features = ["sha1"] }
 proptest = "1"
 tokio = { workspace = true, features = ["test-util"] }
 sourcegull-gitstore = { workspace = true }

@@ -603,7 +603,7 @@ pub fn parse_precise_index_id(id: &str) -> Option<(Option<i64>, Option<i64>)> {
     }
     let key: String = serde_json::from_str(&key).ok()?;
     let parts: Vec<&str> = key.split(':').collect();
-    if parts.is_empty() || parts.len() % 2 != 0 {
+    if parts.is_empty() || !parts.len().is_multiple_of(2) {
         return None;
     }
     let (mut upload, mut job) = (None, None);

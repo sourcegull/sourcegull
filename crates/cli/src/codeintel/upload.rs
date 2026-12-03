@@ -132,20 +132,20 @@ fn inference_error(name: &str, err: impl std::fmt::Display) -> anyhow::Error {
 /// The repository name `host/path` of a git remote: the SCP-like `git@host:path` or an
 /// absolute URL with a host. One trailing `.git` is dropped.
 pub fn parse_remote(remote: &str) -> anyhow::Result<String> {
-    if let Some(rest) = remote.strip_prefix("git@") {
-        if let Some((host, path)) = rest.split_once(':').filter(|(_, p)| !p.contains(':')) {
-            let path = path.strip_suffix(".git").unwrap_or(path);
-            return Ok(format!("{host}/{}", path.trim_start_matches('/')));
-        }
+    if let Some(rest) = remote.strip_prefix("git@")
+        && let Some((host, path)) = rest.split_once(':').filter(|(_, p)| !p.contains(':'))
+    {
+        let path = path.strip_suffix(".git").unwrap_or(path);
+        return Ok(format!("{host}/{}", path.trim_start_matches('/')));
     }
-    if let Ok(url) = url::Url::parse(remote) {
-        if let Some(host) = url.host_str() {
-            let path = url.path();
-            return Ok(format!(
-                "{host}{}",
-                path.strip_suffix(".git").unwrap_or(path)
-            ));
-        }
+    if let Ok(url) = url::Url::parse(remote)
+        && let Some(host) = url.host_str()
+    {
+        let path = url.path();
+        return Ok(format!(
+            "{host}{}",
+            path.strip_suffix(".git").unwrap_or(path)
+        ));
     }
     anyhow::bail!("cannot derive a repository name from the git remote {remote:?}")
 }

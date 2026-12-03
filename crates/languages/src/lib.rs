@@ -153,10 +153,10 @@ pub fn detect(path: &str, content: Option<&[u8]>) -> Option<&'static Language> {
     }
     // Dockerfile.prod, Makefile.common, …
     let stem = name.split('.').next().unwrap_or(name);
-    if stem != name {
-        if let Some(l) = by_filename(stem) {
-            return Some(l);
-        }
+    if stem != name
+        && let Some(l) = by_filename(stem)
+    {
+        return Some(l);
     }
     None
 }

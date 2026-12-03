@@ -681,10 +681,11 @@ fn resolve_scalar(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> Result<V
         }
     }
     let v = resolve_style(text, style);
-    if let Value::String(s) = &v {
-        if style == ScalarStyle::Plain && is_special_float(s) {
-            return Err(format!("{s} cannot be represented in JSON"));
-        }
+    if let Value::String(s) = &v
+        && style == ScalarStyle::Plain
+        && is_special_float(s)
+    {
+        return Err(format!("{s} cannot be represented in JSON"));
     }
     Ok(v)
 }
@@ -725,12 +726,11 @@ fn resolve_plain(text: &str) -> Value {
     if let Some(n) = parse_int(text) {
         return Value::Number(n);
     }
-    if is_float(text) {
-        if let Ok(f) = text.parse::<f64>() {
-            if let Some(n) = Number::from_f64(f) {
-                return Value::Number(n);
-            }
-        }
+    if is_float(text)
+        && let Ok(f) = text.parse::<f64>()
+        && let Some(n) = Number::from_f64(f)
+    {
+        return Value::Number(n);
     }
     Value::String(text.to_string())
 }

@@ -137,6 +137,7 @@ impl HttpBlobStore {
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
         }
+        crate::configure_tls();
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .build()

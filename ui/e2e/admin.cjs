@@ -270,8 +270,10 @@ function step(name) {
 	await admin.waitForTimeout(400);
 	await admin.screenshot({ path: `${OUT}/a07-config-list.png`, fullPage: true });
 	await admin.click('button[role=tab]:has-text("Edit as JSON")');
-	const configJson = await admin.textContent('.cm-content');
-	if (!/"interval":\s*30/.test(configJson)) fail(`the interval is not in the document: ${configJson}`);
+	// The editor renders only visible lines. The form appends the interval at the end.
+	const configEditor = admin.locator('.cm-content');
+	await configEditor.press('Control+End');
+	await configEditor.locator('.cm-line').filter({ hasText: /"interval":\s*30\b/ }).waitFor();
 	await admin.goto(`${BASE}/site-admin/users`);
 
 	step('related links: users to the sign-in settings and back');
@@ -326,7 +328,7 @@ function step(name) {
 	const synced = await admin.textContent('.explain [role=alert]', { timeout: 10000 });
 	if (!synced.includes('nothing to sync')) fail(`sync now: ${synced}`);
 	await admin.selectOption('#job-state', 'FAILED');
-	await admin.waitForSelector('td:has-text("No sync jobs.")');
+	await admin.waitForSelector('td:has-text("No failed sync jobs.")');
 	await admin.screenshot({ path: `${OUT}/a05-permissions.png`, fullPage: true });
 
 	step('generate and delete an access token');

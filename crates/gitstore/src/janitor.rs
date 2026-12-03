@@ -406,10 +406,10 @@ pub fn run_eviction(hooks: &[&dyn EvictionHook], bytes_to_free: u64) -> u64 {
     let plan = plan_eviction(all, bytes_to_free);
     let mut per_hook: Vec<Vec<String>> = vec![Vec::new(); hooks.len()];
     for c in plan {
-        if let Some((i, key)) = c.key.split_once('\u{0}') {
-            if let Ok(i) = i.parse::<usize>() {
-                per_hook[i].push(key.to_owned());
-            }
+        if let Some((i, key)) = c.key.split_once('\u{0}')
+            && let Ok(i) = i.parse::<usize>()
+        {
+            per_hook[i].push(key.to_owned());
         }
     }
     let mut freed = 0;

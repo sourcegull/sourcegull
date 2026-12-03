@@ -229,14 +229,14 @@ fn validate_value(
     }
     let spec: ChangesetSpec = serde_json::from_value(value)
         .map_err(|e| SpecErrors::single(SpecIssue::new("", e.to_string())))?;
-    if let ChangesetSpec::Branch(b) = &spec {
-        if b.head_repository != b.base_repository {
-            let positions = positions();
-            return Err(SpecErrors::single(
-                SpecIssue::new("/headRepository", HEAD_BASE_MISMATCH)
-                    .at(positions.value("/headRepository")),
-            ));
-        }
+    if let ChangesetSpec::Branch(b) = &spec
+        && b.head_repository != b.base_repository
+    {
+        let positions = positions();
+        return Err(SpecErrors::single(
+            SpecIssue::new("/headRepository", HEAD_BASE_MISMATCH)
+                .at(positions.value("/headRepository")),
+        ));
     }
     Ok(spec)
 }

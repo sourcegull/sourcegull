@@ -377,11 +377,11 @@ async fn read_stderr(
         }
         let mut t = tail.lock().unwrap_or_else(|e| e.into_inner());
         // Consecutive progress updates of the same phase replace each other.
-        if let Some(last) = t.back_mut() {
-            if same_phase(last, &text) {
-                *last = text;
-                return;
-            }
+        if let Some(last) = t.back_mut()
+            && same_phase(last, &text)
+        {
+            *last = text;
+            return;
         }
         if t.len() == STDERR_TAIL_LINES {
             t.pop_front();

@@ -512,17 +512,17 @@ fn number_value(text: &str) -> std::result::Result<Value, (ErrorKind, String)> {
         (10, lower.as_str())
     };
     let digits = digits.trim_start_matches('_').replace('_', "");
-    if !digits.is_empty() {
-        if let Ok(u) = u64::from_str_radix(&digits, radix) {
-            let i = if neg {
-                (u <= i64::MAX as u64 + 1).then(|| (u as i64).wrapping_neg())
-            } else {
-                i64::try_from(u).ok()
-            };
-            return i
-                .map(Value::Int)
-                .ok_or_else(|| (ErrorKind::Exec, format!("{text} overflows int")));
-        }
+    if !digits.is_empty()
+        && let Ok(u) = u64::from_str_radix(&digits, radix)
+    {
+        let i = if neg {
+            (u <= i64::MAX as u64 + 1).then(|| (u as i64).wrapping_neg())
+        } else {
+            i64::try_from(u).ok()
+        };
+        return i
+            .map(Value::Int)
+            .ok_or_else(|| (ErrorKind::Exec, format!("{text} overflows int")));
     }
     if radix == 16 {
         if lower.contains('p') || lower.contains('.') {
@@ -541,12 +541,10 @@ fn number_value(text: &str) -> std::result::Result<Value, (ErrorKind, String)> {
         && cleaned
             .bytes()
             .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'))
+        && let Ok(f) = cleaned.parse::<f64>()
+        && f.is_finite()
     {
-        if let Ok(f) = cleaned.parse::<f64>() {
-            if f.is_finite() {
-                return Ok(Value::Float(if neg { -f } else { f }));
-            }
-        }
+        return Ok(Value::Float(if neg { -f } else { f }));
     }
     Err(illegal())
 }

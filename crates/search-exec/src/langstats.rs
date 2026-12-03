@@ -66,7 +66,7 @@ pub fn tree_language_stats(
     let mut seen = 0usize;
     list_tree(repo, commit, &opts, |e| {
         seen += 1;
-        if seen % CANCEL_EVERY == 0 && cancel.is_canceled() {
+        if seen.is_multiple_of(CANCEL_EVERY) && cancel.is_canceled() {
             failure = Some(GitError::Cancelled("language stats".into()));
             return ControlFlow::Break(());
         }

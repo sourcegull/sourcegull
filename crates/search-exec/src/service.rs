@@ -392,20 +392,21 @@ fn split_indexed(
         let default = (held_glob || !lacks.is_empty())
             .then(|| default_branch_name(store, id))
             .flatten();
-        if !lacks.is_empty() && held.iter().any(|h| h.name == DEFAULT_BRANCH) {
-            if let Some(default) = &default {
-                let (named, rest): (Vec<String>, Vec<String>) =
-                    lacks.into_iter().partition(|b| names_branch(b, default));
-                lacks = rest;
-                if !named.is_empty() {
-                    let mut names = named;
-                    if has.iter().any(|b| b == DEFAULT_BRANCH) {
-                        names.push(DEFAULT_BRANCH.to_owned());
-                    } else {
-                        has.push(DEFAULT_BRANCH.to_owned());
-                    }
-                    out.head_names.insert(id, names);
+        if !lacks.is_empty()
+            && held.iter().any(|h| h.name == DEFAULT_BRANCH)
+            && let Some(default) = &default
+        {
+            let (named, rest): (Vec<String>, Vec<String>) =
+                lacks.into_iter().partition(|b| names_branch(b, default));
+            lacks = rest;
+            if !named.is_empty() {
+                let mut names = named;
+                if has.iter().any(|b| b == DEFAULT_BRANCH) {
+                    names.push(DEFAULT_BRANCH.to_owned());
+                } else {
+                    has.push(DEFAULT_BRANCH.to_owned());
                 }
+                out.head_names.insert(id, names);
             }
         }
         if held_glob {

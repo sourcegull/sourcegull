@@ -20,7 +20,7 @@
 
 <p align="center">
   <a href="#licence"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0" /></a>
-  <img src="https://img.shields.io/badge/rust-1.85%2B-orange?logo=rust" alt="Rust 1.85+" />
+  <img src="https://img.shields.io/badge/rust-1.95%2B-orange?logo=rust" alt="Rust 1.95+" />
   <img src="https://img.shields.io/badge/install-Docker%20%C2%B7%20Helm-2496ED?logo=docker&logoColor=white" alt="Docker and Helm" />
 </p>
 

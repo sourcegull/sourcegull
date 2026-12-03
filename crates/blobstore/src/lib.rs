@@ -27,6 +27,13 @@ pub use fs::FsBlobStore;
 pub use http::{HttpBlobStore, router};
 pub use s3::{DEFAULT_PART_SIZE, MIN_PART_SIZE, S3BlobStore, S3Config, testing};
 
+// Both blob clients use reqwest with the workspace's ring TLS provider.
+fn configure_tls() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
 /// A stream of blob content.
 pub type ByteStream = BoxStream<'static, io::Result<Bytes>>;
 

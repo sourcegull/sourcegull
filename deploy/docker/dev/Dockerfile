@@ -56,7 +56,7 @@ CMD ["bash"]
 # e2e
 ############################
 FROM dev AS e2e
-ARG PLAYWRIGHT_VERSION=1.49.1
+ARG PLAYWRIGHT_VERSION=1.65.2
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright/browsers \
     NODE_PATH=/opt/playwright/node_modules
 RUN mkdir -p /opt/playwright \

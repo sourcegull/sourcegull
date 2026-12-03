@@ -18,7 +18,7 @@ fn quote(s: &str) -> String {
 
 /// `300` → `5m`, `90` → `90s`.
 fn prometheus_duration(secs: u32) -> String {
-    if secs % 60 == 0 {
+    if secs.is_multiple_of(60) {
         format!("{}m", secs / 60)
     } else {
         format!("{secs}s")

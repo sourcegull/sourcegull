@@ -756,7 +756,7 @@ impl SeriesCounter {
             |_| true,
             |entry| {
                 seen += 1;
-                if seen % CANCEL_EVERY == 0 && self.cancel.is_canceled() {
+                if seen.is_multiple_of(CANCEL_EVERY) && self.cancel.is_canceled() {
                     err = Some(canceled());
                     return ControlFlow::Break(());
                 }
@@ -839,7 +839,7 @@ impl SeriesCounter {
                 },
                 |entry| {
                     seen += 1;
-                    if seen % CANCEL_EVERY == 0 && self.cancel.is_canceled() {
+                    if seen.is_multiple_of(CANCEL_EVERY) && self.cancel.is_canceled() {
                         stopped = true;
                         return ControlFlow::Break(());
                     }

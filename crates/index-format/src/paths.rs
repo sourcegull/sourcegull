@@ -27,7 +27,7 @@ impl PathsBuilder {
     }
 
     pub(crate) fn push(&mut self, path: &[u8]) {
-        if self.count as usize % BLOCK == 0 {
+        if (self.count as usize).is_multiple_of(BLOCK) {
             self.offsets.push(self.data.len() as u32);
             varint::put(&mut self.data, path.len() as u64);
             self.data.extend_from_slice(path);
@@ -117,7 +117,7 @@ impl<'a> Paths<'a> {
         let mut cur: Vec<u8> = Vec::new();
         let mut i = (block * BLOCK) as u32;
         while i < self.count {
-            if i as usize % BLOCK == 0 {
+            if (i as usize).is_multiple_of(BLOCK) {
                 pos = self.block_start(i as usize / BLOCK)?;
                 let len = varint::get_len(self.data, &mut pos, self.data.len())?;
                 cur.clear();

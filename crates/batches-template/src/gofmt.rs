@@ -331,21 +331,22 @@ fn pad(s: &str, spec: &Spec, out: &mut String) {
 
 /// Pads a number, putting zero padding after the sign.
 fn pad_number(s: &str, spec: &Spec, out: &mut String) {
-    if spec.zero && !spec.minus {
-        if let Some(w) = spec.width {
-            let n = s.chars().count();
-            if n < w {
-                let (sign, rest) = match s.chars().next() {
-                    Some(c @ ('-' | '+' | ' ')) => (Some(c), &s[1..]),
-                    _ => (None, s),
-                };
-                if let Some(c) = sign {
-                    out.push(c);
-                }
-                out.extend(std::iter::repeat_n('0', w - n));
-                out.push_str(rest);
-                return;
+    if spec.zero
+        && !spec.minus
+        && let Some(w) = spec.width
+    {
+        let n = s.chars().count();
+        if n < w {
+            let (sign, rest) = match s.chars().next() {
+                Some(c @ ('-' | '+' | ' ')) => (Some(c), &s[1..]),
+                _ => (None, s),
+            };
+            if let Some(c) = sign {
+                out.push(c);
             }
+            out.extend(std::iter::repeat_n('0', w - n));
+            out.push_str(rest);
+            return;
         }
     }
     let no_zero = Spec {

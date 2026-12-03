@@ -189,10 +189,10 @@ fn describe(error: &ValidationError<'_>, positions: &Positions, out: &mut Vec<Sp
         ValidationErrorKind::UniqueItems => {
             // Point at the first repeated item.
             let mut path = pointer.clone();
-            if let Value::Array(items) = error.instance.as_ref() {
-                if let Some(i) = (1..items.len()).find(|&i| items[..i].contains(&items[i])) {
-                    path = format!("{pointer}/{i}");
-                }
+            if let Value::Array(items) = error.instance.as_ref()
+                && let Some(i) = (1..items.len()).find(|&i| items[..i].contains(&items[i]))
+            {
+                path = format!("{pointer}/{i}");
             }
             out.push(issue(
                 &path,

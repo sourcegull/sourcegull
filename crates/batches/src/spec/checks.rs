@@ -101,19 +101,19 @@ pub(super) fn check(spec: &BatchSpec, pos: &Positions) -> (Vec<SpecIssue>, Vec<S
         }
     }
 
-    if let Some(tmpl) = &spec.changeset_template {
-        if spec.steps.is_empty() {
-            if tmpl.published.is_some() && !spec.import_changesets.is_empty() {
-                warnings.push(at(
+    if let Some(tmpl) = &spec.changeset_template
+        && spec.steps.is_empty()
+    {
+        if tmpl.published.is_some() && !spec.import_changesets.is_empty() {
+            warnings.push(at(
                     "/changesetTemplate/published".into(),
                     "changesetTemplate.published has no effect: the bulk change spec has no steps, and imported changesets keep their state on the code host".into(),
                 ));
-            } else {
-                warnings.push(at(
-                    "/changesetTemplate".into(),
-                    "changesetTemplate has no effect: the bulk change spec has no steps".into(),
-                ));
-            }
+        } else {
+            warnings.push(at(
+                "/changesetTemplate".into(),
+                "changesetTemplate has no effect: the bulk change spec has no steps".into(),
+            ));
         }
     }
 

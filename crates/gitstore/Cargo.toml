@@ -17,7 +17,7 @@ path = "tests/main.rs"
 [dependencies]
 sourcegull-types = { workspace = true }
 sourcegull-rpc = { workspace = true }
-gix = { version = "0.89", default-features = false, features = ["revision", "blob-diff", "blame", "max-performance-safe", "sha1"] }
+gix = { version = "0.91", default-features = false, features = ["revision", "blob-diff", "blame", "max-performance", "sha1"] }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 tokio-stream = "0.1"
