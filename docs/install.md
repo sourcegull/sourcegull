@@ -528,6 +528,8 @@ Enter the instance URL, including any path prefix, and a personal access token w
 `read:user`, `read:organization` and `read:repository`. Select the organizations or
 repositories to mirror and use **Test connection** before saving.
 
+![Add Forgejo connection form](assets/forgejo-connection.png)
+
 Forgejo accepts the [same connection settings as Gitea](#connecting-gitea). For a declared
 connection set `kind` to `forgejo`. On Codeberg, select repositories, organizations,
 `affiliated` or a search keyword. For immediate updates, configure a **Forgejo** webhook
