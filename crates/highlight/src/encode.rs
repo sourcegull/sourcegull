@@ -47,11 +47,13 @@ pub(crate) fn spans_to_occurrences(
         if o.start_col == o.end_col {
             return;
         }
-        if let Some(last) = out.last_mut() {
-            if last.line == o.line && last.end_col == o.start_col && last.kind == o.kind {
-                last.end_col = o.end_col;
-                return;
-            }
+        if let Some(last) = out.last_mut()
+            && last.line == o.line
+            && last.end_col == o.start_col
+            && last.kind == o.kind
+        {
+            last.end_col = o.end_col;
+            return;
         }
         out.push(o);
     };
@@ -146,7 +148,7 @@ pub enum UnpackError {
 
 /// Inverse of [`pack`].
 pub fn unpack(packed: &[u32]) -> Result<Vec<Occurrence>, UnpackError> {
-    if packed.len() % 4 != 0 {
+    if !packed.len().is_multiple_of(4) {
         return Err(UnpackError::Length(packed.len()));
     }
     let mut out = Vec::with_capacity(packed.len() / 4);

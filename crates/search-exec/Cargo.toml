@@ -32,7 +32,7 @@ tokio-stream = "0.1"
 futures = { workspace = true }
 chrono = { workspace = true }
 tonic = "0.14"
-gix = { version = "0.89", default-features = false, features = ["sha1"] }
+gix = { version = "0.91", default-features = false, features = ["sha1"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 arc-swap = { workspace = true }

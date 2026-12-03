@@ -175,7 +175,8 @@ function step(name) {
 	await slices.first().waitFor({ timeout: 30000 });
 	const sliceHref = await slices.first().getAttribute('href');
 	if (!/[?&]q=repo%3A/.test(sliceHref) || !sliceHref.includes('lang%3A')) fail(`slice link: ${sliceHref}`);
-	await slices.first().hover();
+	await slices.first().locator('path.arc').hover();
+	await pieCard.locator('path.arc.top').waitFor();
 	await pieCard.locator('button[aria-label="Trend options"]').click();
 	if ((await page.locator(`article[aria-label="${pieTitle} trend"] [role=menuitem]:has-text("Export data")`).count()) !== 0) {
 		fail('pie charts have no data export');

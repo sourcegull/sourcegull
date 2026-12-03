@@ -132,17 +132,16 @@ pub fn validate_context_query(query: &str) -> Result<(), Vec<String>> {
                     ));
                     return;
                 }
-                if p.field == "repo" {
-                    if let Some(name) = predicate_name(&p.value).filter(|_| p.predicate().is_some())
-                    {
-                        if !CONTEXT_QUERY_PREDICATES.contains(&name) {
-                            errors.push(format!(
-                                "unsupported repo field predicate in search context query: {:?}",
-                                p.value
-                            ));
-                        }
-                        return;
+                if p.field == "repo"
+                    && let Some(name) = predicate_name(&p.value).filter(|_| p.predicate().is_some())
+                {
+                    if !CONTEXT_QUERY_PREDICATES.contains(&name) {
+                        errors.push(format!(
+                            "unsupported repo field predicate in search context query: {:?}",
+                            p.value
+                        ));
                     }
+                    return;
                 }
                 let revs = match p.field {
                     "repo" => p.value.split_once('@').map(|(_, revs)| revs),

@@ -941,7 +941,9 @@ impl CodeGraph {
         let num_documents = table_len(&data[sections[DOC_PATHS].clone()])?;
         let num_symbols = table_len(&data[sections[SYM_NAMES].clone()])?;
         let starts = sections[DOC_STARTS].len();
-        if starts != 4 * (num_documents as usize + 1) || sections[DOC_CHUNKS].len() % 12 != 0 {
+        if starts != 4 * (num_documents as usize + 1)
+            || !sections[DOC_CHUNKS].len().is_multiple_of(12)
+        {
             return Err(corrupt("document index size"));
         }
         Ok(Self {

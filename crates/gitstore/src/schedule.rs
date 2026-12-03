@@ -264,10 +264,10 @@ impl FetchQueue {
 
     /// Queues `repo`, or makes its entry more urgent.
     pub fn push(&mut self, repo: RepoId, priority: FetchPriority, due: DateTime<Utc>) {
-        if let Some(q) = self.entries.get(&repo) {
-            if (q.priority, q.due) <= (priority, due) {
-                return;
-            }
+        if let Some(q) = self.entries.get(&repo)
+            && (q.priority, q.due) <= (priority, due)
+        {
+            return;
         }
         self.seq += 1;
         let q = Queued {

@@ -534,7 +534,7 @@ fn walk(
         |dir| paths.may_contain(&dir.path),
         |entry| {
             seen += 1;
-            if seen % CANCEL_EVERY == 0 && canceled(&mut stats) {
+            if seen.is_multiple_of(CANCEL_EVERY) && canceled(&mut stats) {
                 return ControlFlow::Break(());
             }
             if !entry.kind.is_blob() || !paths.matches(&entry.path) {

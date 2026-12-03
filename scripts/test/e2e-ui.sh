@@ -12,7 +12,7 @@
 #   CHECKS=gitea runs ui/e2e/gitea.cjs against the compose service `gitea` (GITEA_URL); scripts/dev
 #   e2e starts it fresh first
 # Needs: Playwright with Chromium resolvable by node (set NODE_PATH to its node_modules), e.g.
-#   mkdir -p ~/.cache/sourcegull-e2e && cd ~/.cache/sourcegull-e2e && npm i playwright@1.49.1 && npx playwright install chromium
+#   mkdir -p ~/.cache/sourcegull-e2e && cd ~/.cache/sourcegull-e2e && npm i playwright@1.65.2 && npx playwright install chromium
 #   NODE_PATH=~/.cache/sourcegull-e2e/node_modules scripts/test/e2e-ui.sh
 # In Docker, with nothing installed: scripts/dev e2e   (the `e2e` service of compose.yaml)
 # SOURCEGULL_E2E_BIN runs that binary instead of building one (the UI is embedded in it);

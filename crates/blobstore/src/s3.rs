@@ -20,7 +20,7 @@ use object_store::aws::AmazonS3Builder;
 use object_store::buffered::BufWriter;
 use object_store::path::Path as ObjectPath;
 use object_store::prefix::PrefixStore;
-use object_store::{ClientOptions, GetOptions, GetRange, ObjectStore};
+use object_store::{ClientOptions, GetOptions, ObjectStore, ObjectStoreExt};
 use tokio::io::AsyncWriteExt;
 
 use crate::{BlobStore, ByteStream, Error, Result, validate_key};
@@ -207,6 +207,7 @@ fn map_err(key: &str) -> impl Fn(object_store::Error) -> Error + '_ {
 impl S3BlobStore {
     /// A client of the bucket. Does not contact the server.
     pub fn new(config: &S3Config) -> Result<Self> {
+        crate::configure_tls();
         let mut options = ClientOptions::new()
             .with_connect_timeout(Duration::from_secs(10))
             // The timeout covers a whole request, body included: reading a large SCIP index
@@ -291,16 +292,17 @@ impl S3BlobStore {
             token: c.session_token.clone(),
         };
         object_store::aws::AwsAuthorizer::new(&credential, "s3", &c.region)
-            .authorize(&mut request, None);
+            .try_authorize(&mut request, None)
+            .map_err(remote)?;
 
         let mut client = reqwest::Client::builder().connect_timeout(Duration::from_secs(10));
         if let Some(path) = &c.ca_cert {
             let cert = reqwest::Certificate::from_pem(&std::fs::read(path)?)
                 .map_err(|e| Error::Remote(e.to_string()))?;
-            client = client.add_root_certificate(cert);
+            client = client.tls_certs_merge([cert]);
         }
         if c.insecure_skip_verify {
-            client = client.danger_accept_invalid_certs(true);
+            client = client.tls_danger_accept_invalid_certs(true);
         }
         let client = client.build().map_err(|e| Error::Remote(e.to_string()))?;
         let resp = client
@@ -391,10 +393,7 @@ impl BlobStore for S3BlobStore {
         if range.start >= end {
             return Ok(futures::stream::empty().boxed());
         }
-        let options = GetOptions {
-            range: Some(GetRange::Bounded(range.start..end)),
-            ..GetOptions::default()
-        };
+        let options = GetOptions::new().with_range(Some(range.start..end));
         let result = self
             .store
             .get_opts(&path, options)

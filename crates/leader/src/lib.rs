@@ -142,13 +142,13 @@ impl ManagerInner {
     /// Drops the session: Postgres releases every lock on it, and every lease
     /// held on it is lost at once.
     fn drop_session(&self, state: &mut ManagerState) {
-        if let Some(session) = state.session.take() {
-            if !session.held.is_empty() {
-                tracing::warn!(
-                    leases = session.held.len(),
-                    "lease connection lost; all leases on it are lost"
-                );
-            }
+        if let Some(session) = state.session.take()
+            && !session.held.is_empty()
+        {
+            tracing::warn!(
+                leases = session.held.len(),
+                "lease connection lost; all leases on it are lost"
+            );
         }
         state.epoch += 1;
         self.epoch_tx.send_replace(state.epoch);

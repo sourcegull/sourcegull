@@ -118,10 +118,10 @@ pub fn blame_stream(
             };
             match line {
                 Ok(Some(line)) => {
-                    if let Some(hunk) = parser.push(&line) {
-                        if tx.send(Ok(hunk)).await.is_err() {
-                            return; // receiver gone; dropping `running` kills git
-                        }
+                    if let Some(hunk) = parser.push(&line)
+                        && tx.send(Ok(hunk)).await.is_err()
+                    {
+                        return; // receiver gone; dropping `running` kills git
                     }
                 }
                 Ok(None) => break,

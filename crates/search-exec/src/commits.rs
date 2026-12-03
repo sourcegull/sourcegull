@@ -400,7 +400,7 @@ fn candidates(
     let mut walked = 0usize;
     let mut canceled = false;
     let mut check = || {
-        canceled = walked % CANCEL_EVERY == 0 && cancel.is_canceled();
+        canceled = walked.is_multiple_of(CANCEL_EVERY) && cancel.is_canceled();
         walked += 1;
         canceled
     };

@@ -87,7 +87,7 @@ pub async fn run(db: Db, config: SiteConfigHandle, cancel: CancellationToken) {
                 false
             }
         };
-        if n % COVERAGE_EVERY == 0 {
+        if n.is_multiple_of(COVERAGE_EVERY) {
             let (enabled, allow_global) = {
                 let site = &config.load().value;
                 (
