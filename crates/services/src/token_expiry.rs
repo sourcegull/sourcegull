@@ -17,7 +17,7 @@ use sourcegull_config::{SiteConfig, SiteConfigHandle};
 use sourcegull_crypto::Keyring;
 use sourcegull_db::{Db, StoredExpiry, TokenCheck};
 use sourcegull_repos::Registry;
-use sourcegull_types::{ExternalService, ExternalServiceKind};
+use sourcegull_types::ExternalService;
 use tokio_util::sync::CancellationToken;
 
 use crate::email::{EmailMessage, EmailSender};
@@ -188,14 +188,6 @@ pub fn alert_window(at: DateTime<Utc>, now: DateTime<Utc>, days_before: &[u32]) 
         .and_then(|d| i32::try_from(d).ok())
 }
 
-fn kind_name(kind: ExternalServiceKind) -> &'static str {
-    match kind {
-        ExternalServiceKind::GitLab => "GitLab",
-        ExternalServiceKind::GitHub => "GitHub",
-        ExternalServiceKind::Gitea => "Gitea",
-    }
-}
-
 fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -211,7 +203,7 @@ fn alert(
     now: DateTime<Utc>,
     to: &str,
 ) -> EmailMessage {
-    let kind = kind_name(svc.kind);
+    let kind = svc.kind.name();
     let name = &svc.display_name;
     let date = at.format("%Y-%m-%d %H:%M UTC");
     let left = days_left(at, now);
@@ -305,7 +297,7 @@ mod tests {
         };
         let svc = ExternalService {
             id: sourcegull_types::ExternalServiceId(7),
-            kind: ExternalServiceKind::GitLab,
+            kind: sourcegull_types::ExternalServiceKind::GitLab,
             display_name: "GitLab <main>".into(),
             webhook_uuid: String::new(),
             last_sync_at: None,

@@ -521,6 +521,25 @@ repositories are readable only by the users who can read them on Gitea; see
 SCIP uploads from CI and team sync are GitLab-only for now; for sign-in with Gitea accounts,
 see [permissions](permissions.md#gitea-oauth).
 
+## Connecting Forgejo
+
+Choose **Forgejo** under **Site admin → Code host connections → Add connection**.
+Enter the instance URL, including any path prefix, and a personal access token with
+`read:user`, `read:organization` and `read:repository`. Select the organizations or
+repositories to mirror and use **Test connection** before saving.
+
+![Add Forgejo connection form](assets/forgejo-connection.png)
+
+Forgejo accepts the [same connection settings as Gitea](#connecting-gitea). For a declared
+connection set `kind` to `forgejo`. On Codeberg, select repositories, organizations,
+`affiliated` or a search keyword. For immediate updates, configure a **Forgejo** webhook
+with the connection's webhook URL and secret and choose the JSON payload format.
+
+By default, every Sourcegull user can read the mirrored repositories, including private ones.
+To enforce Forgejo permissions, configure `authorization.identityProvider.type` as `oauth`
+or `username`. The latter requires a Forgejo administrator's token with permission to act
+as the matched user. See [Forgejo sign-in](permissions.md#forgejo-oauth).
+
 ## Token expiry alerts
 
 A worker reads when each connection's token expires: daily, and right after its configuration

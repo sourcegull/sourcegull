@@ -22,6 +22,7 @@ use sourcegull_codehost::{
     ClientOptions, CodeHostError, OAuthLoginProvider, OAuthToken, OAuthUser, Result, TokenBucket,
     parse_token_response,
 };
+use sourcegull_types::ExternalServiceKind;
 use url::Url;
 
 use crate::client::GiteaClient;
@@ -37,6 +38,7 @@ pub const CALLBACK_PATH: &str = ".auth/gitea/callback";
 /// The Gitea OAuth2 application of one `auth.providers` entry.
 #[derive(Clone)]
 pub struct GiteaOAuth {
+    kind: ExternalServiceKind,
     base: Url,
     client_id: String,
     client_secret: String,
@@ -94,9 +96,29 @@ impl GiteaOAuth {
         client_secret: &str,
         external_url: &str,
     ) -> Result<Self> {
+        Self::for_host(
+            ExternalServiceKind::Gitea,
+            url,
+            client_id,
+            client_secret,
+            external_url,
+        )
+    }
+
+    /// The OAuth application with the callback for the configured code host.
+    pub fn for_host(
+        kind: ExternalServiceKind,
+        url: &str,
+        client_id: &str,
+        client_secret: &str,
+        external_url: &str,
+    ) -> Result<Self> {
         let base = normalize_base_url(url).map_err(CodeHostError::Config)?;
         let redirect_uri = normalize_base_url(external_url)
-            .and_then(|u| u.join(CALLBACK_PATH).map_err(|e| e.to_string()))
+            .and_then(|u| {
+                u.join(&format!(".auth/{}/callback", kind.service_type()))
+                    .map_err(|e| e.to_string())
+            })
             .map_err(|e| CodeHostError::Config(format!("externalURL: {e}")))?;
         let http = reqwest::Client::builder()
             .user_agent(concat!("sourcegull/", env!("CARGO_PKG_VERSION")))
@@ -104,6 +126,7 @@ impl GiteaOAuth {
             .build()
             .map_err(|e| CodeHostError::Config(format!("HTTP client: {e}")))?;
         Ok(Self {
+            kind,
             base,
             client_id: client_id.to_owned(),
             client_secret: client_secret.to_owned(),
@@ -134,7 +157,8 @@ impl GiteaOAuth {
     }
 
     fn api(&self, access_token: &str) -> Result<GiteaClient> {
-        GiteaClient::with_parts(
+        GiteaClient::for_host(
+            self.kind,
             self.base.as_str(),
             Some(access_token.to_owned()),
             None,

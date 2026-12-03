@@ -68,8 +68,8 @@ fn github(text: &str) -> Result<GitHubConnection, CodeHostError> {
         .map_err(|e| CodeHostError::Config(e.to_string()))
 }
 
-fn gitea(text: &str) -> Result<GiteaConnection, CodeHostError> {
-    sourcegull_codehost_gitea::validate_connection(text)
+fn gitea(kind: ExternalServiceKind, text: &str) -> Result<GiteaConnection, CodeHostError> {
+    sourcegull_codehost_gitea::config::validate_for(kind, text)
         .map(|v| v.config)
         .map_err(|e| CodeHostError::Config(e.to_string()))
 }
@@ -123,7 +123,7 @@ impl LimiterKey for GitHubConnection {
 
 impl LimiterKey for GiteaConnection {
     fn service_type(&self) -> &'static str {
-        sourcegull_codehost_gitea::SERVICE_TYPE
+        self.kind.service_type()
     }
     fn base(&self) -> String {
         self.base_url()
@@ -207,8 +207,8 @@ impl Registry {
                     .state(&self.limiter_key(&conn), conn.requests_per_hour())
                     .await
             }
-            ExternalServiceKind::Gitea => {
-                let conn = gitea(text)?;
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                let conn = gitea(kind, text)?;
                 self.rate_limiters()
                     .state(&self.limiter_key(&conn), conn.requests_per_hour())
                     .await
@@ -231,8 +231,8 @@ impl Registry {
                 .map(|v| ConfigCheck {
                     warnings: v.warnings,
                 }),
-            ExternalServiceKind::Gitea => {
-                sourcegull_codehost_gitea::validate_connection(text).map(|v| ConfigCheck {
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                sourcegull_codehost_gitea::config::validate_for(kind, text).map(|v| ConfigCheck {
                     warnings: v.warnings,
                 })
             }
@@ -245,7 +245,9 @@ impl Registry {
         match kind {
             ExternalServiceKind::GitLab => gitlab(text).is_ok_and(|c| c.authorization.is_none()),
             ExternalServiceKind::GitHub => github(text).is_ok_and(|c| c.authorization.is_none()),
-            ExternalServiceKind::Gitea => gitea(text).is_ok_and(|c| c.authorization.is_none()),
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                gitea(kind, text).is_ok_and(|c| c.authorization.is_none())
+            }
         }
     }
 
@@ -260,12 +262,13 @@ impl Registry {
                         == sourcegull_codehost_gitlab::config::IdentityProvider::Username
                 })
             }),
-            ExternalServiceKind::Gitea => gitea(text).is_ok_and(|c| {
-                c.authorization.is_some_and(|a| {
-                    a.identity_provider
-                        == sourcegull_codehost_gitea::config::IdentityProvider::Username
-                })
-            }),
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => gitea(kind, text)
+                .is_ok_and(|c| {
+                    c.authorization.is_some_and(|a| {
+                        a.identity_provider
+                            == sourcegull_codehost_gitea::config::IdentityProvider::Username
+                    })
+                }),
             ExternalServiceKind::GitHub => github(text).is_ok_and(|c| c.authorization.is_some()),
         }
     }
@@ -275,7 +278,9 @@ impl Registry {
         match kind {
             ExternalServiceKind::GitLab => sourcegull_codehost_gitlab::connection_schema(),
             ExternalServiceKind::GitHub => sourcegull_codehost_github::connection_schema(),
-            ExternalServiceKind::Gitea => sourcegull_codehost_gitea::connection_schema(),
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                sourcegull_codehost_gitea::connection_schema()
+            }
         }
     }
 
@@ -284,7 +289,9 @@ impl Registry {
         match kind {
             ExternalServiceKind::GitLab => sourcegull_codehost_gitlab::config::redact(text),
             ExternalServiceKind::GitHub => sourcegull_codehost_github::config::redact(text),
-            ExternalServiceKind::Gitea => sourcegull_codehost_gitea::config::redact(text),
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                sourcegull_codehost_gitea::config::redact(text)
+            }
         }
     }
 
@@ -298,7 +305,9 @@ impl Registry {
         match kind {
             ExternalServiceKind::GitLab => sourcegull_codehost_gitlab::config::unredact(new, old),
             ExternalServiceKind::GitHub => sourcegull_codehost_github::config::unredact(new, old),
-            ExternalServiceKind::Gitea => sourcegull_codehost_gitea::config::unredact(new, old),
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                sourcegull_codehost_gitea::config::unredact(new, old)
+            }
         }
     }
 
@@ -307,7 +316,8 @@ impl Registry {
         match kind {
             ExternalServiceKind::GitLab
             | ExternalServiceKind::GitHub
-            | ExternalServiceKind::Gitea => sourcegull_config::secrets::webhook_secret(text),
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => sourcegull_config::secrets::webhook_secret(text),
         }
     }
 
@@ -321,7 +331,8 @@ impl Registry {
         match kind {
             ExternalServiceKind::GitLab
             | ExternalServiceKind::GitHub
-            | ExternalServiceKind::Gitea => {
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => {
                 sourcegull_config::secrets::set_webhook_secret(text, secret)
             }
         }
@@ -332,7 +343,8 @@ impl Registry {
         match kind {
             ExternalServiceKind::GitLab
             | ExternalServiceKind::GitHub
-            | ExternalServiceKind::Gitea => true,
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => true,
         }
     }
 
@@ -351,7 +363,7 @@ impl Registry {
                 .base_url()
                 .map(|u| u.to_string())
                 .map_err(CodeHostError::Config),
-            ExternalServiceKind::Gitea => gitea(text)?
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => gitea(kind, text)?
                 .base_url()
                 .map(|u| u.to_string())
                 .map_err(CodeHostError::Config),
@@ -375,8 +387,8 @@ impl Registry {
                 let client = Arc::new(self.github_client(&conn)?);
                 Ok(Arc::new(GitHubSource::new(conn, client)?))
             }
-            ExternalServiceKind::Gitea => {
-                let conn = gitea(text)?;
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                let conn = gitea(kind, text)?;
                 let client = Arc::new(self.gitea_client(&conn)?);
                 Ok(Arc::new(GiteaSource::new(conn, client)?))
             }
@@ -397,9 +409,9 @@ impl Registry {
                 let source = Arc::new(GitLabSource::new(conn, client)?);
                 Ok(Arc::new(GitLabChangesetSource::new(source)))
             }
-            ExternalServiceKind::GitHub | ExternalServiceKind::Gitea => {
-                Err(unsupported(kind, "bulk changes"))
-            }
+            ExternalServiceKind::GitHub
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => Err(unsupported(kind, "bulk changes")),
         }
     }
 
@@ -411,7 +423,9 @@ impl Registry {
                 gitlab(text).is_ok_and(|c| !c.webhooks.is_empty() || c.system_hook)
             }
             ExternalServiceKind::GitHub => github(text).is_ok_and(|c| !c.webhooks.is_empty()),
-            ExternalServiceKind::Gitea => gitea(text).is_ok_and(|c| !c.webhooks.is_empty()),
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                gitea(kind, text).is_ok_and(|c| !c.webhooks.is_empty())
+            }
         }
     }
 
@@ -422,7 +436,9 @@ impl Registry {
             ExternalServiceKind::GitLab => gitlab(text).is_ok_and(|c| {
                 c.webhooks_auto_register && c.webhook_secrets().any(|s| !s.is_empty())
             }),
-            ExternalServiceKind::GitHub | ExternalServiceKind::Gitea => false,
+            ExternalServiceKind::GitHub
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => false,
         }
     }
 
@@ -450,7 +466,9 @@ impl Registry {
                     secret,
                 )))
             }
-            ExternalServiceKind::GitHub | ExternalServiceKind::Gitea => Ok(None),
+            ExternalServiceKind::GitHub
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => Ok(None),
         }
     }
 
@@ -472,8 +490,8 @@ impl Registry {
                 Ok(GitLabAuthzProvider::new(&conn, client)?
                     .map(|p| Arc::new(p) as Arc<dyn AuthzProvider>))
             }
-            ExternalServiceKind::Gitea => {
-                let conn = gitea(text)?;
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                let conn = gitea(kind, text)?;
                 if conn.authorization.is_none() {
                     return Ok(None);
                 }
@@ -506,9 +524,9 @@ impl Registry {
                 let client = Arc::new(self.gitlab_client(&conn)?);
                 Ok(Arc::new(GitLabGroups::new(&conn, client)?))
             }
-            ExternalServiceKind::GitHub | ExternalServiceKind::Gitea => {
-                Err(unsupported(kind, "team syncs"))
-            }
+            ExternalServiceKind::GitHub
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => Err(unsupported(kind, "team syncs")),
         }
     }
 
@@ -525,9 +543,9 @@ impl Registry {
                 let client = Arc::new(self.gitlab_client(&conn)?);
                 Ok(Arc::new(GitLabCiJobs::new(client)))
             }
-            ExternalServiceKind::GitHub | ExternalServiceKind::Gitea => {
-                Err(unsupported(kind, "CI job tokens"))
-            }
+            ExternalServiceKind::GitHub
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => Err(unsupported(kind, "CI job tokens")),
         }
     }
 
@@ -556,18 +574,27 @@ impl Registry {
                 }
                 _ => None,
             }),
-            ExternalServiceKind::Gitea => providers.iter().find_map(|p| match p {
-                AuthProvider::Gitea(g)
-                    if g.client_id == client_id
-                        && sourcegull_codehost_gitea::config::normalize_base_url(&g.url)
-                            .is_ok_and(|u| u.as_str() == service_id) =>
-                {
-                    GiteaOAuth::new(&g.url, &g.client_id, &g.client_secret, external_url)
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                providers.iter().find_map(|p| match (kind, p) {
+                    (ExternalServiceKind::Gitea, AuthProvider::Gitea(g))
+                    | (ExternalServiceKind::Forgejo, AuthProvider::Forgejo(g))
+                        if g.client_id == client_id
+                            && sourcegull_codehost_gitea::config::normalize_base_url(&g.url)
+                                .is_ok_and(|u| u.as_str() == service_id) =>
+                    {
+                        GiteaOAuth::for_host(
+                            kind,
+                            &g.url,
+                            &g.client_id,
+                            &g.client_secret,
+                            external_url,
+                        )
                         .ok()
                         .map(|app| Arc::new(app) as Arc<dyn OAuthLoginProvider>)
-                }
-                _ => None,
-            }),
+                    }
+                    _ => None,
+                })
+            }
             ExternalServiceKind::GitHub => None,
         }
     }
@@ -581,7 +608,9 @@ impl Registry {
         match kind {
             ExternalServiceKind::GitLab => Ok(Box::new(GitLabWebhooks::new(&gitlab(text)?))),
             ExternalServiceKind::GitHub => Ok(Box::new(GitHubWebhooks::new(&github(text)?))),
-            ExternalServiceKind::Gitea => Ok(Box::new(GiteaWebhooks::new(&gitea(text)?))),
+            ExternalServiceKind::Gitea | ExternalServiceKind::Forgejo => {
+                Ok(Box::new(GiteaWebhooks::new(&gitea(kind, text)?)))
+            }
         }
     }
 }

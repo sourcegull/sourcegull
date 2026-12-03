@@ -192,6 +192,10 @@ MCP `read_file` for each, and that removing the collaborator on Gitea followed b
 permissions sync revokes access. Gitea answers as `http://gitea:3000` inside the containers and
 on `127.0.0.1:3000` (`SOURCEGULL_GITEA_PORT`) on the host; `scripts/dev gitea down` removes it.
 
+Run the same browser check against Forgejo with `CHECKS=forgejo scripts/dev e2e`.
+The disposable Forgejo instance listens on host port 3001 (`SOURCEGULL_FORGEJO_PORT`).
+Use `scripts/dev forgejo down` to remove it.
+
 ### README media
 
 `scripts/dev media` makes the search animation and the code navigation screenshots in the README

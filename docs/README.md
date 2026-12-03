@@ -1,13 +1,13 @@
 # Sourcegull documentation
 
-Sourcegull is a self-hosted code search and code intelligence platform for GitLab, GitHub and
-Gitea. It runs as one binary with PostgreSQL as its only dependency, and installs with Docker
+Sourcegull is a self-hosted code search and code intelligence platform for GitLab, GitHub,
+Gitea and Forgejo. It runs as one binary with PostgreSQL as its only dependency, and installs with Docker
 or a Helm chart.
 
 ## Running Sourcegull
 
 - [Install](install.md): Docker Compose, Kubernetes (Helm), S3 blob
-  storage, first sign-in and connecting GitLab, GitHub or Gitea.
+  storage, first sign-in and connecting GitLab, GitHub, Gitea or Forgejo.
 - [Configuration](configuration.md): environment variables, site configuration, user and
   organization settings, encryption keys, database pools, configuration as code (resources
   and global settings files).

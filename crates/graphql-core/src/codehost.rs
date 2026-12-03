@@ -17,6 +17,9 @@ pub enum ExternalServiceKindGql {
     /// A Gitea instance.
     #[graphql(name = "GITEA")]
     Gitea,
+    /// A Forgejo instance.
+    #[graphql(name = "FORGEJO")]
+    Forgejo,
 }
 
 impl From<ExternalServiceKindGql> for ExternalServiceKind {
@@ -25,6 +28,7 @@ impl From<ExternalServiceKindGql> for ExternalServiceKind {
             ExternalServiceKindGql::GitLab => ExternalServiceKind::GitLab,
             ExternalServiceKindGql::GitHub => ExternalServiceKind::GitHub,
             ExternalServiceKindGql::Gitea => ExternalServiceKind::Gitea,
+            ExternalServiceKindGql::Forgejo => ExternalServiceKind::Forgejo,
         }
     }
 }
@@ -35,6 +39,7 @@ impl From<ExternalServiceKind> for ExternalServiceKindGql {
             ExternalServiceKind::GitLab => ExternalServiceKindGql::GitLab,
             ExternalServiceKind::GitHub => ExternalServiceKindGql::GitHub,
             ExternalServiceKind::Gitea => ExternalServiceKindGql::Gitea,
+            ExternalServiceKind::Forgejo => ExternalServiceKindGql::Forgejo,
         }
     }
 }

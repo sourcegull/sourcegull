@@ -76,6 +76,8 @@ scripts/dev <command>
   gitea up|down|logs
                     a fresh, empty Gitea on :3000 with the site administrator root
                     (compose service `gitea`, profile `gitea`)
+  forgejo up|down|logs
+                    a fresh, empty Forgejo on :3001 for CHECKS=forgejo
   prune [days]      delete build outputs in the target volume not written for [days] days
                     (default 7): old dependency and test binaries, incremental caches and
                     agents' target/wt-* dirs. Cargo keeps every old build otherwise.
@@ -129,22 +131,19 @@ EOF
   esac
 }
 
-# The development Gitea (compose service `gitea`, profile `gitea`). `up` recreates it empty: the
-# Gitea browser check seeds it from scratch.
-GITEA_ROOT_PASSWORD=Jk5r-Tw2q-Vb7n
-gitea() {
-  local sub=${1:-up}
+# The code host browser checks seed a fresh instance, including its initial administrator.
+test_forge() {
+  local host=$1 sub=${2:-up} password=Jk5r-Tw2q-Vb7n
   case "$sub" in
     up)
-      compose --profile gitea up -d --force-recreate --renew-anon-volumes --wait gitea
-      compose exec -T -u git gitea gitea admin user create --admin --username root \
-        --password "$GITEA_ROOT_PASSWORD" --email root@gitea.example.com \
-        --must-change-password=false >/dev/null
-      echo "Gitea  http://gitea:3000 (containers), http://127.0.0.1:${SOURCEGULL_GITEA_PORT:-3000} (host)  root / $GITEA_ROOT_PASSWORD"
+      compose --profile "$host" up -d --force-recreate --renew-anon-volumes --wait "$host"
+      compose exec -T -u git "$host" "$host" admin user create --admin --username root \
+        --password "$password" --email "root@$host.example.com" --must-change-password=false >/dev/null
+      echo "$host  http://$host:3000 (containers), $(compose port "$host" 3000) (host)  root / $password"
       ;;
-    down) compose --profile gitea rm -sfv gitea ;;
-    logs) compose --profile gitea logs -f gitea ;;
-    *) echo "usage: scripts/dev gitea up|down|logs" >&2; exit 2 ;;
+    down) compose --profile "$host" rm -sfv "$host" ;;
+    logs) compose --profile "$host" logs -f "$host" ;;
+    *) echo "usage: scripts/dev $host up|down|logs" >&2; exit 2 ;;
   esac
 }
 
@@ -292,7 +291,8 @@ EOF
     # As in_dev, a running Postgres is used as is (e2e depends only on Postgres).
     deps=()
     [ -n "$(compose ps -q --status running postgres 2>/dev/null)" ] && deps=(--no-deps)
-    case " ${CHECKS:-} " in *" gitea "*) gitea up ;; esac
+    case " ${CHECKS:-} " in *" gitea "*) test_forge gitea up ;; esac
+    case " ${CHECKS:-} " in *" forgejo "*) test_forge forgejo up ;; esac
     # A released image instead of this checkout: its binary, copied out to .e2e-out/.
     if [ -n "${SOURCEGULL_E2E_IMAGE:-}" ]; then
       docker image inspect "$SOURCEGULL_E2E_IMAGE" >/dev/null 2>&1 || docker pull "$SOURCEGULL_E2E_IMAGE"
@@ -338,7 +338,7 @@ EOF
     echo "production image: http://localhost:${SOURCEGULL_APP_PORT:-7081}"
     ;;
   gitlab) gitlab "$@" ;;
-  gitea) gitea "$@" ;;
-  reset) compose --profile app --profile e2e --profile gitlab --profile gitea down -v ;;
+  gitea|forgejo) test_forge "$cmd" "$@" ;;
+  reset) compose --profile app --profile e2e --profile gitlab --profile gitea --profile forgejo down -v ;;
   *) in_dev "$cmd" "$@" ;;
 esac

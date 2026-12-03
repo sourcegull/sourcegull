@@ -78,9 +78,8 @@
 			{#if kind === 'GITHUB'}
 				Connect github.com or a GitHub Enterprise Server: enter its URL and an access token, choose which repositories
 				to mirror, and test the connection.
-			{:else if kind === 'GITEA'}
-				Connect a Gitea instance: enter its URL and an access token, choose which repositories to mirror, and test the
-				connection.
+			{:else if kind === 'GITEA' || kind === 'FORGEJO'}
+				Connect a {label} instance: enter its URL and an access token, choose which repositories to mirror, and test the connection.
 			{:else}
 				Connect gitlab.com or a self-managed GitLab: enter its URL and an access token, choose which projects to mirror,
 				and test the connection.

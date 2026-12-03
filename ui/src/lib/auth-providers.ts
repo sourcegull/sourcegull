@@ -5,7 +5,7 @@
  */
 import type { JsonSchema } from './site-config-form.ts';
 
-export type ProviderType = 'builtin' | 'gitlab' | 'github' | 'gitea' | 'openidconnect' | 'http-header';
+export type ProviderType = 'builtin' | 'gitlab' | 'github' | 'gitea' | 'forgejo' | 'openidconnect' | 'http-header';
 
 export interface ProviderTypeInfo {
 	type: ProviderType;
@@ -29,6 +29,7 @@ export const PROVIDER_TYPES: ProviderTypeInfo[] = [
 		blurb: 'Sign in with github.com or GitHub Enterprise Server (OAuth app).',
 		addable: true
 	},
+	{ type: 'forgejo', label: 'Forgejo', blurb: 'Sign in with a Forgejo instance (OAuth2 application).', addable: true },
 	{ type: 'gitea', label: 'Gitea', blurb: 'Sign in with a Gitea instance (OAuth2 application).', addable: true },
 	{
 		type: 'openidconnect',
@@ -77,6 +78,7 @@ export const CALLBACK_PATHS: Partial<Record<ProviderType, string>> = {
 	gitlab: '/.auth/gitlab/callback',
 	github: '/.auth/github/callback',
 	gitea: '/.auth/gitea/callback',
+	forgejo: '/.auth/forgejo/callback',
 	openidconnect: '/.auth/openidconnect/callback'
 };
 
@@ -132,10 +134,16 @@ export function giteaBase(url: unknown): string {
 }
 
 /** Where OAuth2 applications are created in Gitea: for the signed-in user, or instance-wide as an admin. */
-export function giteaApplicationURLs(url: unknown): { user: string; admin: string } | null {
+export function giteaApplicationURLs(
+	url: unknown,
+	type: 'forgejo' | 'gitea' = 'gitea'
+): { user: string; admin: string } | null {
 	const base = giteaBase(url);
 	if (!isHttpURL(base)) return null;
-	return { user: `${base}/user/settings/applications`, admin: `${base}/-/admin/applications` };
+	return {
+		user: `${base}/user/settings/applications`,
+		admin: `${base}${type === 'forgejo' ? '' : '/-'}/admin/applications`
+	};
 }
 
 /** The scopes the GitLab OAuth application needs, and what each is for. */
@@ -158,6 +166,7 @@ export function newProvider(type: ProviderType): Record<string, unknown> {
 			return { type, url: DEFAULT_GITLAB_URL, clientID: '', clientSecret: '', allowSignup: true };
 		case 'github':
 			return { type, url: DEFAULT_GITHUB_URL, clientID: '', clientSecret: '', allowSignup: true };
+		case 'forgejo':
 		case 'gitea':
 			return { type, url: '', clientID: '', clientSecret: '', allowSignup: true };
 		case 'openidconnect':
@@ -192,6 +201,7 @@ export function providerSummary(p: Record<string, unknown>): string {
 			return `${gitlabBase(p.url)}${p.allowSignup ? ' · new users can sign up' : ' · existing users only'}`;
 		case 'github':
 			return `${githubBase(p.url)}${p.allowSignup ? ' · new users can sign up' : ' · existing users only'}`;
+		case 'forgejo':
 		case 'gitea':
 			return `${giteaBase(p.url) || 'URL not set'}${p.allowSignup ? ' · new users can sign up' : ' · existing users only'}`;
 		case 'openidconnect':

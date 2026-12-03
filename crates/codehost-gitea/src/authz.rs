@@ -29,12 +29,13 @@ use sourcegull_codehost::{AuthzProvider, CodeHostError, ExternalAccountData, Res
 use crate::client::GiteaClient;
 use crate::config::{GiteaConnection, IdentityProvider};
 use crate::oauth::REPO_SCOPE;
-use crate::source::SERVICE_TYPE;
 use crate::types::{RepoVisibility, Repository};
+use sourcegull_types::ExternalServiceKind;
 
 /// The permissions provider of one connection with an `authorization` block.
 #[derive(Debug, Clone)]
 pub struct GiteaAuthzProvider {
+    kind: ExternalServiceKind,
     service_id: String,
     client: Arc<GiteaClient>,
     identity: IdentityProvider,
@@ -94,13 +95,11 @@ impl Team {
         {
             return true;
         }
-        match self
-            .units_map
-            .as_ref()
-            .and_then(|m| m.get("repo.code"))
-            .and_then(Value::as_str)
-        {
-            Some(mode) => reads(mode),
+        match &self.units_map {
+            Some(units) => units
+                .get("repo.code")
+                .and_then(Value::as_str)
+                .is_some_and(reads),
             None => self.permission.as_deref().is_some_and(reads),
         }
     }
@@ -124,6 +123,7 @@ impl GiteaAuthzProvider {
         };
         let service_id = conn.base_url().map_err(CodeHostError::Config)?.to_string();
         Ok(Some(Self {
+            kind: conn.kind,
             service_id,
             client,
             identity: authz.identity_provider.clone(),
@@ -138,7 +138,7 @@ impl AuthzProvider for GiteaAuthzProvider {
     }
 
     fn service_type(&self) -> &str {
-        SERVICE_TYPE
+        self.kind.service_type()
     }
 
     fn needs_user_token(&self) -> bool {
@@ -268,6 +268,7 @@ mod tests {
         assert!(!team("none", None).reads_code());
         assert!(team("none", Some(serde_json::json!({"repo.code": "read"}))).reads_code());
         assert!(!team("write", Some(serde_json::json!({"repo.code": "none"}))).reads_code());
+        assert!(!team("read", Some(serde_json::json!({"repo.issues": "read"}))).reads_code());
         assert!(team("admin", Some(serde_json::json!({"repo.code": "none"}))).reads_code());
     }
 }

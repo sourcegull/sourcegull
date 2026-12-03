@@ -57,7 +57,7 @@ pub struct CodeHostState {
     /// The code host connection's ID.
     #[graphql(name = "providerID")]
     pub provider_id: ID,
-    /// The code host type: `gitlab`, `github` or `gitea`.
+    /// The code host type: `gitlab`, `github`, `gitea` or `forgejo`.
     pub provider_type: String,
     /// `SUCCESS` or `ERROR`.
     pub status: String,
@@ -247,7 +247,7 @@ pub struct UserPermissionsInfo {
 #[graphql(name = "ExternalAccount")]
 pub struct ExternalAccountNode {
     pub id: ID,
-    /// `gitlab`, `github` or `gitea`.
+    /// `gitlab`, `github`, `gitea` or `forgejo`.
     pub service_type: String,
     /// The code host instance URL.
     #[graphql(name = "serviceID")]
@@ -317,7 +317,7 @@ pub enum CodeHostSignInReason {
 /// private repositories there.
 #[derive(SimpleObject, Debug, PartialEq)]
 pub struct CodeHostSignIn {
-    /// `gitlab`, `github` or `gitea`.
+    /// `gitlab`, `github`, `gitea` or `forgejo`.
     pub service_type: String,
     /// The code host instance URL.
     #[graphql(name = "serviceID")]
@@ -433,6 +433,7 @@ fn sign_in_provider<'a>(
             AuthProvider::Gitlab(g) => ("gitlab", &g.url, &g.client_id, &g.display_name),
             AuthProvider::Github(g) => ("github", &g.url, &g.client_id, &g.display_name),
             AuthProvider::Gitea(g) => ("gitea", &g.url, &g.client_id, &g.display_name),
+            AuthProvider::Forgejo(g) => ("forgejo", &g.url, &g.client_id, &g.display_name),
             _ => return None,
         };
         (ty == service_type && same(url)).then_some((client_id.as_str(), name.as_deref()))

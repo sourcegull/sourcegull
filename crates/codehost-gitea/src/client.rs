@@ -29,6 +29,7 @@ use sourcegull_codehost::rest::{
     HeaderAuth, NumberedPages, RestAuth, RestClient, RestConfig, RestPolicy,
 };
 use sourcegull_codehost::{ClientOptions, CodeHostError, RateLimiter, Result, TokenBucket};
+use sourcegull_types::ExternalServiceKind;
 use url::Url;
 
 use crate::config::GiteaConnection;
@@ -66,11 +67,11 @@ impl std::fmt::Debug for GiteaClient {
 
 /// Gitea's rate limit rules.
 #[derive(Debug)]
-struct GiteaPolicy;
+struct GiteaPolicy(ExternalServiceKind);
 
 impl RestPolicy for GiteaPolicy {
     fn name(&self) -> &'static str {
-        "Gitea"
+        self.0.name()
     }
 
     fn rate_limit_wait(&self, status: StatusCode, headers: &HeaderMap) -> Option<Duration> {
@@ -96,7 +97,8 @@ impl GiteaClient {
         limiter: Arc<dyn RateLimiter>,
         opts: ClientOptions,
     ) -> Result<Self> {
-        Self::with_parts(
+        Self::for_host(
+            conn.kind,
             &conn.url,
             Some(conn.token.clone()),
             conn.certificate.as_deref(),
@@ -113,6 +115,24 @@ impl GiteaClient {
         limiter: Arc<dyn RateLimiter>,
         opts: ClientOptions,
     ) -> Result<Self> {
+        Self::for_host(
+            ExternalServiceKind::Gitea,
+            url,
+            token,
+            certificate,
+            limiter,
+            opts,
+        )
+    }
+
+    pub(crate) fn for_host(
+        kind: ExternalServiceKind,
+        url: &str,
+        token: Option<String>,
+        certificate: Option<&str>,
+        limiter: Arc<dyn RateLimiter>,
+        opts: ClientOptions,
+    ) -> Result<Self> {
         let base = crate::config::normalize_base_url(url).map_err(CodeHostError::Config)?;
         let api = crate::config::api_url(&base).map_err(CodeHostError::Config)?;
         let auth = token_auth(token.as_deref(), None)?;
@@ -120,12 +140,12 @@ impl GiteaClient {
         default_headers.insert("accept", HeaderValue::from_static("application/json"));
         let rest = RestClient::new(RestConfig {
             origin: api.clone(),
-            log_client: format!("gitea {base}"),
+            log_client: format!("{} {base}", kind.service_type()),
             certificate,
             default_headers,
             limiter,
             opts,
-            policy: Arc::new(GiteaPolicy),
+            policy: Arc::new(GiteaPolicy(kind)),
             auth,
         })?;
         Ok(Self {

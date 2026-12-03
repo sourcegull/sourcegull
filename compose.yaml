@@ -261,6 +261,30 @@ services:
       timeout: 5s
       retries: 60
 
+  # Isolated Forgejo for the browser permissions check.
+  forgejo:
+    profiles: ["forgejo"]
+    image: codeberg.org/forgejo/forgejo:15.0.12
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__server__DOMAIN: forgejo
+      FORGEJO__server__HTTP_PORT: "3000"
+      FORGEJO__server__ROOT_URL: http://forgejo:3000/
+      FORGEJO__server__DISABLE_SSH: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__webhook__ALLOWED_HOST_LIST: "*"
+      FORGEJO__log__LEVEL: Warn
+    ports:
+      - "127.0.0.1:${SOURCEGULL_FORGEJO_PORT:-3001}:3000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/api/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
   # S3-compatible object storage for the S3 blob store: `scripts/dev test-s3` runs the
   # sourcegull-blobstore tests against it. The upstream MinIO images are no longer published; this
   # is the community build of the same server. API on :9000 (`minioadmin`/`minioadmin`),

@@ -178,6 +178,15 @@ also requests `read:repository`, so the permissions sync can read the user's rep
 their token; users who signed in before it was added sign in again to grant it. Gitea access
 tokens expire (an hour by default); the permissions sync refreshes them with this provider.
 
+### Forgejo OAuth
+
+Register a confidential OAuth2 application in Forgejo under **Settings → Applications**
+with the redirect URI `<externalURL>/.auth/forgejo/callback`. In **Site admin →
+Authentication & sign-in**, add a **Forgejo** provider using that instance URL, client ID
+and secret. For JSON configuration use the [Gitea OAuth example](#gitea-oauth) with
+`type` set to `forgejo`, the Forgejo instance URL and your preferred display name.
+Repository permission sync uses the user's linked Forgejo account for the same instance.
+
 ### OpenID Connect
 
 ```jsonc
@@ -257,14 +266,14 @@ signs in for the first time sees only the repositories everyone can read, so Sou
 banner on every page while it runs ("Syncing your repository permissions from your code host"),
 then offers to reload the page.
 
-**Gitea** connections take the same `authorization` block. Private and internal repositories
+**Gitea and Forgejo** connections take the same `authorization` block. Private and internal repositories
 (internal: marked internal, or owned by a limited organization or user) become readable only by
-the Sourcegull users who can read their code on Gitea:
+the Sourcegull users who can read their code on the instance:
 
-| `identityProvider.type` | How Sourcegull users are matched to Gitea users | Token |
+| `identityProvider.type` | How Sourcegull users are matched to code host users | Token |
 |---|---|---|
-| `oauth` | users who signed in with the [Gitea OAuth provider](#gitea-oauth) for the same Gitea URL | each user's own OAuth token (scope `read:repository`) |
-| `username` | same username on Gitea and Sourcegull (deactivated Gitea users match no one) | the connection token belongs to a Gitea site administrator, which acts as each user with `Sudo` |
+| `oauth` | users who signed in with the [Gitea](#gitea-oauth) or [Forgejo](#forgejo-oauth) OAuth provider for the same instance URL | each user's own OAuth token (scope `read:repository`) |
+| `username` | same username on the code host and Sourcegull (deactivated users match no one) | the connection token belongs to a site administrator, which acts as each user with `Sudo` |
 
 Per user, the sync lists the repositories the user owns, collaborates on or reaches through an
 organization team, and keeps those whose code they can read. With `username`, each repository is
@@ -302,8 +311,8 @@ organization. GitHub cannot act as another user, so `username` is rejected.
   `team_add` and `repository` (made private or public, transferred) events sync that
   repository. Subscribe the organization webhook to those events.
 
-**Signing in again**: when a user's GitHub or Gitea token lacks the scope their sync needs, or
-a code host rejected their token (GitLab, GitHub or Gitea), Sourcegull shows them a banner on every
+**Signing in again**: when a user's GitHub, Gitea or Forgejo token lacks the scope their sync needs, or
+a code host rejected their token (GitLab, GitHub, Gitea or Forgejo), Sourcegull shows them a banner on every
 page: "Sign in again with GitHub to see your private repositories", linking to that code host's
 sign-in provider. It goes away once they sign in again. The sync jobs under Site admin →
 Repository permissions show each code host's error with its name. They list 50 at a time,

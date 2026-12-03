@@ -42,6 +42,7 @@ const DEEP_LINKS: Record<string, DeepLinks> = {
 	GITLAB: { blob: '-/blob', tree: '-/tree', commit: '-/commit' },
 	GITHUB: { blob: 'blob', tree: 'tree', commit: 'commit' },
 	// Gitea redirects `src/<rev>` to the branch, tag or commit page the revision names.
+	FORGEJO: { blob: 'src', tree: 'src', commit: 'commit' },
 	GITEA: { blob: 'src', tree: 'src', commit: 'commit' }
 };
 
@@ -69,6 +70,8 @@ export function codeHostName(link: ExternalLink): string {
 			return 'GitLab';
 		case 'GITHUB':
 			return 'GitHub';
+		case 'FORGEJO':
+			return 'Forgejo';
 		case 'GITEA':
 			return 'Gitea';
 		default:

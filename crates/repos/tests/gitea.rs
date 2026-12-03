@@ -54,20 +54,18 @@ async fn setup() -> Option<Env> {
 }
 
 impl Env {
-    async fn service(&self) -> ExternalServiceId {
+    async fn service(&self, kind: ExternalServiceKind) -> ExternalServiceId {
         let config = format!(
             r#"{{"url": "{}", "token": "tok", "orgs": ["acme"],
                 "webhooks": [{{"secret": "hooksecret"}}]}}"#,
             self.gitea.url
         );
-        self.registry
-            .validate(ExternalServiceKind::Gitea, &config)
-            .expect("valid config");
+        self.registry.validate(kind, &config).expect("valid config");
         self.db
             .external_services(Some(self.keyring.clone()))
             .create(&NewExternalService {
-                kind: ExternalServiceKind::Gitea,
-                display_name: "Gitea".into(),
+                kind,
+                display_name: kind.name().into(),
                 config,
             })
             .await
@@ -114,11 +112,16 @@ impl Env {
     }
 }
 
-fn hook_headers(event: &str, secret: &str, body: &[u8]) -> HeaderMap {
+fn hook_headers(kind: ExternalServiceKind, event: &str, secret: &str, body: &[u8]) -> HeaderMap {
     let mut h = HeaderMap::new();
-    h.insert("x-gitea-event", HeaderValue::from_str(event).unwrap());
+    let (event_header, signature_header) = if kind == ExternalServiceKind::Forgejo {
+        ("x-forgejo-event", "x-forgejo-signature")
+    } else {
+        ("x-gitea-event", "x-gitea-signature")
+    };
+    h.insert(event_header, HeaderValue::from_str(event).unwrap());
     h.insert(
-        "x-gitea-signature",
+        signature_header,
         HeaderValue::from_str(&signature(secret, body)).unwrap(),
     );
     h
@@ -126,8 +129,17 @@ fn hook_headers(event: &str, secret: &str, body: &[u8]) -> HeaderMap {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gitea_sync_and_webhooks() {
+    sync_and_webhooks(ExternalServiceKind::Gitea).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn forgejo_sync_and_webhooks() {
+    sync_and_webhooks(ExternalServiceKind::Forgejo).await;
+}
+
+async fn sync_and_webhooks(kind: ExternalServiceKind) {
     let Some(env) = setup().await else { return };
-    let svc = env.service().await;
+    let svc = env.service(kind).await;
     let host = env.gitea.url.trim_start_matches("http://").to_owned();
 
     // A full listing of the org; the repos are unrestricted (no permissions sync).
@@ -145,7 +157,7 @@ async fn gitea_sync_and_webhooks() {
     let repo = env
         .db
         .repos()
-        .get_by_external_id("gitea", &format!("{}/", env.gitea.url), "2")
+        .get_by_external_id(kind.service_type(), &format!("{}/", env.gitea.url), "2")
         .await
         .unwrap()
         .expect("repo 2");
@@ -173,7 +185,7 @@ async fn gitea_sync_and_webhooks() {
     let out = ingest
         .handle(
             WebhookTarget::Uuid(&uuid),
-            &hook_headers("push", "nope", push),
+            &hook_headers(kind, "push", "nope", push),
             push,
         )
         .await;
@@ -183,7 +195,7 @@ async fn gitea_sync_and_webhooks() {
     let out = ingest
         .handle(
             WebhookTarget::Uuid(&uuid),
-            &hook_headers("push", "hooksecret", push),
+            &hook_headers(kind, "push", "hooksecret", push),
             push,
         )
         .await;
@@ -207,7 +219,7 @@ async fn gitea_sync_and_webhooks() {
     let out = ingest
         .handle(
             WebhookTarget::Uuid(&uuid),
-            &hook_headers("delete", "hooksecret", deleted),
+            &hook_headers(kind, "delete", "hooksecret", deleted),
             deleted,
         )
         .await;
@@ -219,7 +231,7 @@ async fn gitea_sync_and_webhooks() {
     let out = ingest
         .handle(
             WebhookTarget::Uuid(&uuid),
-            &hook_headers("repository", "hooksecret", created),
+            &hook_headers(kind, "repository", "hooksecret", created),
             created,
         )
         .await;

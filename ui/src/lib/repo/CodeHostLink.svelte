@@ -40,7 +40,7 @@
 		onclick={opened}
 		onauxclick={opened}
 	>
-		{#if link.serviceKind === 'GITLAB' || link.serviceKind === 'GITHUB' || link.serviceKind === 'GITEA'}
+		{#if link.serviceKind === 'GITLAB' || link.serviceKind === 'GITHUB' || link.serviceKind === 'GITEA' || link.serviceKind === 'FORGEJO'}
 			<CodeHostLogo kind={link.serviceKind} />
 		{:else}
 			<svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">

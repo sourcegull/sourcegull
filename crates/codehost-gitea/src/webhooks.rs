@@ -27,6 +27,8 @@ use crate::config::GiteaConnection;
 /// Header carrying the body's signature.
 pub const SIGNATURE_HEADER: &str = "x-gitea-signature";
 /// Header naming the event, e.g. `push`.
+pub const FORGEJO_EVENT_HEADER: &str = "x-forgejo-event";
+/// Gitea event name.
 pub const EVENT_HEADER: &str = "x-gitea-event";
 
 /// The `X-Gitea-Signature` value of `body` signed with `secret`.
@@ -97,6 +99,8 @@ struct RepoRef {
 /// Verifies and parses the webhooks of one Gitea connection.
 #[derive(Clone)]
 pub struct GiteaWebhooks {
+    event_header: &'static str,
+    signature_header: &'static str,
     secrets: Vec<String>,
 }
 
@@ -111,7 +115,15 @@ impl std::fmt::Debug for GiteaWebhooks {
 impl GiteaWebhooks {
     /// A handler accepting deliveries signed with one of the connection's webhook secrets.
     pub fn new(conn: &GiteaConnection) -> Self {
+        let (event_header, signature_header) =
+            if conn.kind == sourcegull_types::ExternalServiceKind::Forgejo {
+                (FORGEJO_EVENT_HEADER, "x-forgejo-signature")
+            } else {
+                (EVENT_HEADER, SIGNATURE_HEADER)
+            };
         Self {
+            event_header,
+            signature_header,
             secrets: conn.webhook_secrets().map(str::to_owned).collect(),
         }
     }
@@ -139,7 +151,7 @@ fn full_ref(name: &str, ref_type: &str) -> Option<String> {
 impl WebhookHandler for GiteaWebhooks {
     fn verify(&self, headers: &HeaderMap, body: &[u8]) -> Result<(), WebhookError> {
         let header = headers
-            .get(SIGNATURE_HEADER)
+            .get(self.signature_header)
             .and_then(|v| v.to_str().ok())
             .ok_or(WebhookError::Unauthorized)?;
         if signature_matches(header, body, self.secrets.iter().map(String::as_str)) {
@@ -151,9 +163,9 @@ impl WebhookHandler for GiteaWebhooks {
 
     fn parse(&self, headers: &HeaderMap, body: &[u8]) -> Result<Vec<DomainEvent>, WebhookError> {
         let event = headers
-            .get(EVENT_HEADER)
+            .get(self.event_header)
             .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| malformed("missing X-Gitea-Event header"))?;
+            .ok_or_else(|| malformed(format!("missing {} header", self.event_header)))?;
         match event {
             "push" => {
                 let p: PushEvent = serde_json::from_slice(body).map_err(malformed)?;
@@ -220,6 +232,8 @@ mod tests {
 
     fn handler() -> GiteaWebhooks {
         GiteaWebhooks {
+            event_header: EVENT_HEADER,
+            signature_header: SIGNATURE_HEADER,
             secrets: vec!["old".into(), "s3cret".into()],
         }
     }
@@ -255,7 +269,10 @@ mod tests {
         let mut missing = headers("push", "x");
         missing.remove(SIGNATURE_HEADER);
         assert_eq!(h.verify(&missing, body), Err(WebhookError::Unauthorized));
-        let none = GiteaWebhooks { secrets: vec![] };
+        let none = GiteaWebhooks {
+            secrets: vec![],
+            ..handler()
+        };
         assert!(
             none.verify(&headers("push", &signature("", body)), body)
                 .is_err()

@@ -404,7 +404,7 @@ an absent section manages nothing.
   "siteAdmins": ["admin@example.com"],
   "connections": [{
     "key": "gitlab-main",            // stable id: renaming it recreates the connection
-    "kind": "gitlab",                // gitlab | github | gitea
+    "kind": "gitlab",                // gitlab | github | gitea | forgejo
     "displayName": "GitLab",
     "config": { "url": "https://gitlab.example.com", "token": "${env:GITLAB_TOKEN}",
                 "projectQuery": ["groups/acme/projects"] }
@@ -458,7 +458,7 @@ SCIM provisioning, the email header of `http-header` sign-in, and a user confirm
 Only declare addresses whose verification you trust there.
 
 A declared admin needs a way to get a verified email without an existing admin: a GitLab,
-GitHub, Gitea or OpenID Connect provider, `http-header` with `emailHeader`, SCIM
+GitHub, Gitea, Forgejo or OpenID Connect provider, `http-header` with `emailHeader`, SCIM
 (`scim.authToken`), or open password sign-up (`allowSignup` on the built-in provider) with
 `email.smtp`, so the admin signs up and confirms the address by email. With none of these, no
 admin could ever sign in, so the file is refused with an error on `siteAdmins`; `sourcegull

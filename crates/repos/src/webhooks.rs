@@ -137,6 +137,7 @@ impl WebhookIngest {
             external_service_id: outcome.external_service,
             event: headers
                 .get(sourcegull_codehost_gitlab::webhooks::EVENT_HEADER)
+                .or_else(|| headers.get(sourcegull_codehost_gitea::webhooks::FORGEJO_EVENT_HEADER))
                 .or_else(|| headers.get(sourcegull_codehost_gitea::webhooks::EVENT_HEADER))
                 .or_else(|| headers.get(sourcegull_codehost_github::webhooks::EVENT_HEADER))
                 .and_then(|v| v.to_str().ok())

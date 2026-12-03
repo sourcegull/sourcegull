@@ -128,6 +128,7 @@ panel with the reason for each owner:
   - GitLab: `CODEOWNERS`, `docs/CODEOWNERS`, `.gitlab/CODEOWNERS`
   - GitHub: `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`
   - Gitea: `CODEOWNERS`, `docs/CODEOWNERS`, `.gitea/CODEOWNERS`
+  - Forgejo: `CODEOWNERS`, `docs/CODEOWNERS`, `.gitea/CODEOWNERS`, `.forgejo/CODEOWNERS`
 
   Patterns are read as GitLab globs on every host, so a Gitea file with regular expression
   patterns does not match as it does on Gitea. Site admins can also upload a CODEOWNERS file

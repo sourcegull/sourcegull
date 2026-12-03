@@ -131,7 +131,7 @@
 			{
 				label: 'Code host connections',
 				value: n(counts?.externalServices.totalCount),
-				detail: 'GitLab, GitHub and Gitea',
+				detail: 'GitLab, GitHub, Gitea and Forgejo',
 				href: '/site-admin/external-services'
 			},
 			{

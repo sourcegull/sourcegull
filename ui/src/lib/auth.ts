@@ -87,8 +87,8 @@ export function builtinFormCollapsed(
 }
 
 /** The logo shown on a provider's sign-in button. */
-export function providerLogo(p: AuthProviderButton): 'gitlab' | 'github' | 'gitea' | 'key' {
-	return p.type === 'gitlab' || p.type === 'github' || p.type === 'gitea' ? p.type : 'key';
+export function providerLogo(p: AuthProviderButton): 'gitlab' | 'github' | 'gitea' | 'forgejo' | 'key' {
+	return p.type === 'gitlab' || p.type === 'github' || p.type === 'gitea' || p.type === 'forgejo' ? p.type : 'key';
 }
 
 /** POSTs a JSON body to one of the `/-/sign-*` endpoints. */

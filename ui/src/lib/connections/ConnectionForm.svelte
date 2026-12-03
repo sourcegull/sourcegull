@@ -201,8 +201,9 @@
 				onedit={edit}
 				onjson={() => (view = 'json')}
 			/>
-		{:else if kind === 'GITEA'}
+		{:else if kind === 'GITEA' || kind === 'FORGEJO'}
 			<GiteaConnectionFields
+				{label}
 				{doc}
 				editing={serviceId !== undefined}
 				disabled={busy}
