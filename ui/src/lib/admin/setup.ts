@@ -47,8 +47,9 @@ export function hasSignInProvider(siteConfig: string | null, kind: ExternalServi
 				return p.type === 'gitlab' && normalize(gitlabBase(p.url)) === target;
 			case 'GITHUB':
 				return p.type === 'github' && normalize(githubBase(p.url)) === target;
+			case 'FORGEJO':
 			case 'GITEA':
-				return p.type === 'gitea' && normalize(giteaBase(p.url)) === target;
+				return p.type === kind.toLowerCase() && normalize(giteaBase(p.url)) === target;
 		}
 	});
 }
@@ -76,7 +77,7 @@ export function setupSteps(s: SetupState): SetupStep[] {
 		{
 			id: 'connection',
 			title: 'Connect a code host',
-			text: 'Add a GitLab, GitHub or Gitea connection; its repositories are cloned and indexed for search.',
+			text: 'Add a GitLab, GitHub, Gitea or Forgejo connection; its repositories are cloned and indexed for search.',
 			done: s.connections > 0,
 			href: '/site-admin/external-services/new',
 			linkText: 'Add connection'
@@ -84,7 +85,7 @@ export function setupSteps(s: SetupState): SetupStep[] {
 		{
 			id: 'sign-in',
 			title: 'Let people sign in with your code host or identity provider',
-			text: 'Add a GitLab, GitHub, Gitea or OpenID Connect sign-in provider, so nobody needs another password.',
+			text: 'Add a GitLab, GitHub, Gitea, Forgejo or OpenID Connect sign-in provider, so nobody needs another password.',
 			done: signIn,
 			href: configSectionURL('auth'),
 			linkText: 'Add a provider'

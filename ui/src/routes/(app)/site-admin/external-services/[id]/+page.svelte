@@ -342,8 +342,8 @@
 				>
 				and this secret, for the <em>Pushes</em> and
 				<em>Repositories</em> events, so changes are fetched right away instead of at the next poll.
-			{:else if service.kind === 'GITEA'}
-				Add a Gitea webhook (repository or organization settings → Webhooks) with this URL, content type
+			{:else if service.kind === 'GITEA' || service.kind === 'FORGEJO'}
+				Add a {host} webhook (repository or organization settings → Webhooks) with this URL, content type
 				<code>application/json</code> and this secret, for the <em>Push</em>, <em>Create</em>,
 				<em>Delete</em> and <em>Repository</em> events, so changes are fetched right away instead of at the next poll.
 			{:else}

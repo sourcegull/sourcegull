@@ -43,6 +43,12 @@ pub const GITEA_CODEOWNERS_PATHS: [&str; 3] =
 pub fn codeowners_paths(service_type: &str) -> &'static [&'static str] {
     match service_type {
         "github" => &GITHUB_CODEOWNERS_PATHS,
+        "forgejo" => &[
+            "CODEOWNERS",
+            "docs/CODEOWNERS",
+            ".gitea/CODEOWNERS",
+            ".forgejo/CODEOWNERS",
+        ],
         "gitea" => &GITEA_CODEOWNERS_PATHS,
         _ => &GITLAB_CODEOWNERS_PATHS,
     }
@@ -574,6 +580,7 @@ mod tests {
         assert_eq!(super::codeowners_paths("gitlab")[2], ".gitlab/CODEOWNERS");
         assert_eq!(super::codeowners_paths("github")[0], ".github/CODEOWNERS");
         assert_eq!(super::codeowners_paths("gitea")[2], ".gitea/CODEOWNERS");
+        assert_eq!(super::codeowners_paths("forgejo")[3], ".forgejo/CODEOWNERS");
         assert_eq!(super::codeowners_paths(""), super::GITLAB_CODEOWNERS_PATHS);
     }
 

@@ -29,14 +29,17 @@ pub enum ExternalServiceKind {
     GitHub,
     /// A Gitea instance.
     Gitea,
+    /// A Forgejo instance.
+    Forgejo,
 }
 
 impl ExternalServiceKind {
     /// Every kind.
-    pub const ALL: [ExternalServiceKind; 3] = [
+    pub const ALL: [ExternalServiceKind; 4] = [
         ExternalServiceKind::GitLab,
         ExternalServiceKind::GitHub,
         ExternalServiceKind::Gitea,
+        ExternalServiceKind::Forgejo,
     ];
 
     /// The stored form (`GITLAB`).
@@ -45,6 +48,7 @@ impl ExternalServiceKind {
             Self::GitLab => "GITLAB",
             Self::GitHub => "GITHUB",
             Self::Gitea => "GITEA",
+            Self::Forgejo => "FORGEJO",
         }
     }
 
@@ -55,6 +59,7 @@ impl ExternalServiceKind {
             Self::GitLab => "gitlab",
             Self::GitHub => "github",
             Self::Gitea => "gitea",
+            Self::Forgejo => "forgejo",
         }
     }
 
@@ -64,6 +69,7 @@ impl ExternalServiceKind {
             Self::GitLab => "GitLab",
             Self::GitHub => "GitHub",
             Self::Gitea => "Gitea",
+            Self::Forgejo => "Forgejo",
         }
     }
 }

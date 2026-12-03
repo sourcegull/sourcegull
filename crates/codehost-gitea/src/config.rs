@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sourcegull_config::{ConfigError, ConfigIssue, parse_jsonc, secrets};
+use sourcegull_types::ExternalServiceKind;
 use url::Url;
 
 pub use sourcegull_config::secrets::REDACTED;
@@ -20,19 +21,23 @@ pub const QUERY_NONE: &str = "none";
 /// or reaches as an organization member.
 pub const QUERY_AFFILIATED: &str = "affiliated";
 /// `repositoryQuery` entry that lists every repository the token can read, public ones of
-/// other users included (not allowed on gitea.com).
+/// other users included (except on gitea.com and codeberg.org).
 pub const QUERY_ALL: &str = "all";
 /// Default `repositoryPathPattern`.
 pub const DEFAULT_PATH_PATTERN: &str = "{host}/{nameWithOwner}";
 /// Default `rateLimit.requestsPerHour` (10 per second). Gitea has no API rate limit of its own.
 pub const DEFAULT_REQUESTS_PER_HOUR: f64 = 36_000.0;
 
-/// A Gitea connection (`external_services.config` of kind `GITEA`).
+/// Configuration of a Gitea or Forgejo connection.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schemars(title = "Gitea connection")]
+#[schemars(title = "Gitea or Forgejo connection")]
 pub struct GiteaConnection {
-    /// URL of the Gitea instance, e.g. `https://gitea.example.com` (with its path when Gitea is
+    /// The external service kind supplied by the registry.
+    #[serde(skip, default = "gitea_kind")]
+    pub kind: ExternalServiceKind,
+
+    /// URL of the instance, e.g. `https://git.example.com` (with its path when it is
     /// served under one, e.g. `https://example.com/git`).
     #[schemars(regex(pattern = r"^https?://"), url)]
     pub url: String,
@@ -42,7 +47,7 @@ pub struct GiteaConnection {
     #[schemars(length(min = 1))]
     pub token: String,
 
-    /// Rate limit for requests to this Gitea instance.
+    /// Rate limit for requests to this instance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_limit: Option<RateLimit>,
 
@@ -51,7 +56,7 @@ pub struct GiteaConnection {
     #[serde(rename = "gitURLType", default)]
     pub git_url_type: GitUrlType,
 
-    /// TLS certificate (PEM) of a Gitea instance with a self-signed or internal CA.
+    /// TLS certificate (PEM) of an instance with a self-signed or internal CA.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(regex(pattern = r"^-----BEGIN CERTIFICATE-----\n"))]
     pub certificate: Option<String>,
@@ -68,8 +73,8 @@ pub struct GiteaConnection {
 
     /// Further repositories to mirror: `affiliated` (repositories the token's user owns,
     /// collaborates on or reaches as an organization member), `all` (every repository the
-    /// token can read; not on gitea.com), `none`, or a repository search keyword, matched
-    /// against repository names.
+    /// token can read), `none`, or a repository search keyword. On gitea.com and Forgejo
+    /// connections to codeberg.org, select a narrower query than `all`.
     #[serde(default = "default_repository_query")]
     #[schemars(length(min = 1))]
     pub repository_query: Vec<String>,
@@ -78,7 +83,7 @@ pub struct GiteaConnection {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<Exclude>,
 
-    /// How a repository's Sourcegull name is formed. `{host}` is the Gitea host and
+    /// How a repository's Sourcegull name is formed. `{host}` is the instance host and
     /// `{nameWithOwner}` the repository's `owner/name`.
     #[serde(default = "default_path_pattern")]
     pub repository_path_pattern: String,
@@ -87,13 +92,12 @@ pub struct GiteaConnection {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub name_transformations: Vec<NameTransformation>,
 
-    /// How Sourcegull users map to Gitea users for repository permissions. Without it, every
+    /// How Sourcegull users map to code host users for repository permissions. Without it, every
     /// user can see every repository from this connection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorization: Option<Authorization>,
 
-    /// Secrets of webhooks pointed at Sourcegull (Gitea signs each delivery with the secret in
-    /// `X-Gitea-Signature`).
+    /// Secrets of webhooks pointed at Sourcegull (each delivery is signed with the secret).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub webhooks: Vec<Webhook>,
 }
@@ -158,7 +162,7 @@ pub struct NameTransformation {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Authorization {
-    /// How Sourcegull users are matched to Gitea users.
+    /// How Sourcegull users are matched to code host users.
     pub identity_provider: IdentityProvider,
 }
 
@@ -166,7 +170,7 @@ pub struct Authorization {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum IdentityProvider {
-    /// Users who signed in with Gitea OAuth; their tokens are used (sign-in then also asks
+    /// Users who signed in with code host OAuth; their tokens are used (sign-in then also asks
     /// for the `read:repository` scope).
     Oauth,
     /// Users matched by username (the connection token must belong to a site administrator,
@@ -178,7 +182,7 @@ pub enum IdentityProvider {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Webhook {
-    /// The secret configured on the Gitea webhook.
+    /// The secret configured on the webhook.
     #[schemars(length(min = 1))]
     pub secret: String,
 }
@@ -194,6 +198,10 @@ fn default_repository_query() -> Vec<String> {
 }
 fn default_path_pattern() -> String {
     DEFAULT_PATH_PATTERN.to_owned()
+}
+
+fn gitea_kind() -> ExternalServiceKind {
+    ExternalServiceKind::Gitea
 }
 
 impl GiteaConnection {
@@ -278,8 +286,16 @@ fn issue(pointer: impl Into<String>, message: impl Into<String>) -> ConfigIssue 
 ///
 /// Errors: schema violations, an unparsable `url`, invalid regexes in `exclude` or
 /// `nameTransformations`, a `repositoryPathPattern` without `{nameWithOwner}`, and
-/// `repositoryQuery: all` on gitea.com (it would list every public repository).
+/// `repositoryQuery: all` on gitea.com or codeberg.org (it would list every public repository).
 pub fn validate_connection(text: &str) -> Result<ValidatedConnection, ConfigError> {
+    validate_for(ExternalServiceKind::Gitea, text)
+}
+
+/// Validates the shared configuration for a Gitea or Forgejo connection.
+pub fn validate_for(
+    kind: ExternalServiceKind,
+    text: &str,
+) -> Result<ValidatedConnection, ConfigError> {
     let value = parse_jsonc(text)?;
     let validator = VALIDATOR.as_ref().map_err(|e| {
         ConfigError::Invalid(vec![issue(
@@ -295,9 +311,10 @@ pub fn validate_connection(text: &str) -> Result<ValidatedConnection, ConfigErro
         issues.sort_by(|a, b| a.pointer.cmp(&b.pointer));
         return Err(ConfigError::Invalid(issues));
     }
-    let config: GiteaConnection = serde_json::from_value(value)
+    let mut config: GiteaConnection = serde_json::from_value(value)
         .map_err(|e| ConfigError::Invalid(vec![issue("", e.to_string())]))?;
 
+    config.kind = kind;
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
     let base = match config.base_url() {
@@ -340,11 +357,16 @@ pub fn validate_connection(text: &str) -> Result<ValidatedConnection, ConfigErro
     for (i, q) in config.repository_query.iter().enumerate() {
         if q.trim().is_empty() {
             errors.push(issue(format!("/repositoryQuery/{i}"), "must not be empty"));
-        } else if q == QUERY_ALL && base.as_ref().is_some_and(is_gitea_dot_com) {
+        } else if q == QUERY_ALL
+            && base.as_ref().is_some_and(|u| {
+                is_gitea_dot_com(u)
+                    || (kind == ExternalServiceKind::Forgejo
+                        && u.host_str() == Some("codeberg.org"))
+            })
+        {
             errors.push(issue(
                 format!("/repositoryQuery/{i}"),
-                "\"all\" lists every public repository of gitea.com; use orgs, repos, \
-                 affiliated or a search keyword there",
+                "\"all\" lists every public repository on this host; use orgs, repos, affiliated or a search keyword there",
             ));
         }
     }

@@ -180,7 +180,7 @@ impl GiteaSource {
         RepoMeta {
             external: ExternalRepoSpec {
                 id: r.id.to_string(),
-                service_type: SERVICE_TYPE.to_owned(),
+                service_type: self.conn.kind.service_type().to_owned(),
                 service_id: self.service_id.clone(),
             },
             name: self.repo_name(r),
@@ -321,7 +321,8 @@ impl RepoSource for GiteaSource {
             ..CheckReport::default()
         };
         // Instances can hide the version from API users; an unknown version is not an error.
-        if let Ok(version) = self.client.version().await
+        if self.conn.kind == sourcegull_types::ExternalServiceKind::Gitea
+            && let Ok(version) = self.client.version().await
             && major_minor(&version).is_some_and(|v| v < MIN_VERSION)
         {
             report.warnings.push(format!(
@@ -329,11 +330,13 @@ impl RepoSource for GiteaSource {
                 MIN_VERSION.0, MIN_VERSION.1
             ));
         }
-        report.warnings.push(
-            "Gitea repository permissions are not synced: every Sourcegull user can see every \
-             repository of this connection, including private ones"
-                .to_owned(),
-        );
+        if self.conn.authorization.is_none() {
+            report.warnings.push(format!(
+                "{} repository permissions are not synced: every Sourcegull user can see every \
+             repository of this connection, including private ones",
+                self.conn.kind.name()
+            ));
+        }
         Ok(report)
     }
 }

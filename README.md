@@ -5,7 +5,7 @@
 
 <p align="center">
   <strong>Find code across thousands of repositories in milliseconds, with up to 50× fewer tokens. For you and your agents.</strong><br />
-  Self-hosted code search and code intelligence for GitLab, GitHub and Gitea, written in Rust. Every feature is open source under Apache-2.0, including SSO, SCIM, RBAC and audit logs. There is no paid tier, and there will not be one.
+  Self-hosted code search and code intelligence for GitLab, GitHub, Gitea and Forgejo, written in Rust. Every feature is open source under Apache-2.0, including SSO, SCIM, RBAC and audit logs. There is no paid tier, and there will not be one.
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@ Every feature is in this repository under Apache-2.0. There is no enterprise edi
 key and no paid tier, and the project will not add one. That includes the features that other
 code search products usually sell separately:
 
-- Single sign-on with GitLab, GitHub or Gitea OAuth, OpenID Connect or an authenticating proxy
+- Single sign-on with GitLab, GitHub, Gitea or Forgejo OAuth, OpenID Connect or an authenticating proxy
   (HTTP header), and
   [SCIM provisioning](docs/permissions.md#scim-provisioning).
 - [Roles (RBAC)](docs/permissions.md#roles-rbac),
@@ -92,8 +92,8 @@ dashboards and documented alerts. See [the documentation](docs/README.md).
 - Configuration as code: sign-in, code host connections and site admins come from files in git,
   and secrets come from the environment.
 - GitLab (gitlab.com and self-managed) has every feature. GitHub (github.com and Enterprise
-  Server) and Gitea support repository sync, permission sync, webhooks and sign-in.
-- Several code hosts at once: connect gitlab.com, a self-managed GitLab, GitHub and Gitea side by
+  Server), Gitea and Forgejo support repository sync, permission sync, webhooks and sign-in.
+- Several code hosts at once: connect gitlab.com, a self-managed GitLab, GitHub, Gitea and Forgejo side by
   side, and one search covers all of them, each with its own permissions.
 
 ## Quick install
@@ -110,7 +110,7 @@ docker compose up -d
 ```
 
 Open http://localhost:7080. The first user to sign up becomes the site admin. Add a GitLab,
-GitHub or Gitea connection under **Site admin → Code host connections**, and repositories start
+GitHub, Gitea or Forgejo connection under **Site admin → Code host connections**, and repositories start
 cloning and indexing.
 
 ### Production deployments
@@ -175,7 +175,7 @@ More in [docs/development.md](docs/development.md).
 | Indexed regex search | 🟢 | 💰 | 🟢 to 5 users | 🟢 | 🟢 | 🟢 | 💰 default branch only |
 | Unindexed revisions (any branch, tag, commit) | 🟢 | 💰 | 🔴 | 🔴 | 🔴 | 🔴 | 🟡 any branch, one project at a time |
 | Structural and BM25 keyword search | 🟢 | 💰 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 |
-| Code hosts | 🟢 GitLab, GitHub, Gitea | 💰 many | 🟢 many, to 5 users | 🟡 mirror tools | 🟡 local checkouts (many VCS) | 🟢 git and others | 🟢 GitLab only |
+| Code hosts | 🟢 GitLab, GitHub, Gitea, Forgejo | 💰 many | 🟢 many, to 5 users | 🟡 mirror tools | 🟡 local checkouts (many VCS) | 🟢 git and others | 🟢 GitLab only |
 | Precise code navigation (SCIP), cross-repository | 🟢 | 💰 | 🔴 | 🔴 | 🔴 | 🔴 | 🟡 within one project |
 | Repository permissions synced from the code host | 🟢 | 💰 | 💰 | 🔴 | 🔴 | 🔴 | 🟢 built in |
 | SSO, SCIM, RBAC, audit log | 🟢 | 💰 | 💰 SSO free to 5 users, rest paid | 🔴 | 🔴 | 🔴 | 💰 partly paid |

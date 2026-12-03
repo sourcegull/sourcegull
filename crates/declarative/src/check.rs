@@ -33,6 +33,7 @@ pub fn connection_kind(kind: CodeHostKind) -> ExternalServiceKind {
         CodeHostKind::Gitlab => ExternalServiceKind::GitLab,
         CodeHostKind::Github => ExternalServiceKind::GitHub,
         CodeHostKind::Gitea => ExternalServiceKind::Gitea,
+        CodeHostKind::Forgejo => ExternalServiceKind::Forgejo,
     }
 }
 
@@ -225,6 +226,7 @@ pub fn check_site_admin_sign_in(resources: &Resources, config: &SiteConfig) -> O
         AuthProvider::Gitlab(_)
         | AuthProvider::Github(_)
         | AuthProvider::Gitea(_)
+        | AuthProvider::Forgejo(_)
         | AuthProvider::OpenIdConnect(_) => true,
         AuthProvider::HttpHeader(h) => h.email_header.is_some(),
         AuthProvider::Builtin(b) => b.allow_signup && config.email_smtp.is_some(),
@@ -232,7 +234,7 @@ pub fn check_site_admin_sign_in(resources: &Resources, config: &SiteConfig) -> O
     (!verifies).then(|| ConfigIssue {
         pointer: "siteAdmins".to_owned(),
         message: "no sign-in method can verify a declared admin's email, so no admin could sign \
-                  in: add a GitLab, GitHub, Gitea or OpenID Connect provider (or `http-header` \
+                  in: add a GitLab, GitHub, Gitea, Forgejo or OpenID Connect provider (or `http-header` \
                   with `emailHeader`) to `auth.providers`, set `scim.authToken`, or set \
                   `allowSignup` on the built-in provider together with `email.smtp`"
             .to_owned(),

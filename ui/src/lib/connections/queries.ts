@@ -16,10 +16,10 @@ import type {
 	ValidateExternalServiceConfigQuery
 } from '#lib/graphql-types.ts';
 
-export type ExternalServiceKind = 'GITLAB' | 'GITHUB' | 'GITEA';
+export type ExternalServiceKind = 'GITLAB' | 'GITHUB' | 'GITEA' | 'FORGEJO';
 
 /** Every connection kind, in the order the "Add connection" page offers them. */
-export const KINDS: ExternalServiceKind[] = ['GITLAB', 'GITHUB', 'GITEA'];
+export const KINDS: ExternalServiceKind[] = ['GITLAB', 'GITHUB', 'GITEA', 'FORGEJO'];
 
 /** The code host's name, e.g. "GitLab". */
 export function kindLabel(kind: ExternalServiceKind): string {
@@ -28,6 +28,8 @@ export function kindLabel(kind: ExternalServiceKind): string {
 			return 'GitHub';
 		case 'GITEA':
 			return 'Gitea';
+		case 'FORGEJO':
+			return 'Forgejo';
 		default:
 			return 'GitLab';
 	}
@@ -242,9 +244,10 @@ export const DEFAULT_GITHUB_CONFIG = `{
 `;
 
 /** The configuration a new Gitea connection starts with. */
-export const DEFAULT_GITEA_CONFIG = `{
-  // The Gitea instance, with its path if it is served under one.
-  "url": "https://gitea.example.com",
+function giteaConfig(host: 'Gitea' | 'Forgejo'): string {
+	return `{
+  // The ${host} instance, with its path if it is served under one.
+  "url": "https://${host.toLowerCase()}.example.com",
   // An access token with the read:repository, read:organization and read:user scopes.
   "token": "<access token>",
   // Which repositories to mirror: "affiliated" (the token user's repositories), "all" (every
@@ -253,6 +256,9 @@ export const DEFAULT_GITEA_CONFIG = `{
   "repositoryQuery": ["affiliated"]
 }
 `;
+}
+
+export const DEFAULT_GITEA_CONFIG = giteaConfig('Gitea');
 
 /** The configuration a new connection of `kind` starts with. */
 export function defaultConfig(kind: ExternalServiceKind): string {
@@ -261,6 +267,8 @@ export function defaultConfig(kind: ExternalServiceKind): string {
 			return DEFAULT_GITHUB_CONFIG;
 		case 'GITEA':
 			return DEFAULT_GITEA_CONFIG;
+		case 'FORGEJO':
+			return giteaConfig('Forgejo');
 		default:
 			return DEFAULT_GITLAB_CONFIG;
 	}

@@ -1,12 +1,12 @@
-//! Sign-in with code host OAuth (GitLab, GitHub and Gitea): `GET /.auth/<host>/login` and
-//! `GET /.auth/<host>/callback`, where `<host>` is `gitlab`, `github` or `gitea`.
+//! Sign-in with code host OAuth (GitLab, GitHub, Gitea and Forgejo): `GET /.auth/<host>/login` and
+//! `GET /.auth/<host>/callback`, where `<host>` is `gitlab`, `github`, `gitea` or `forgejo`.
 //!
 //! `login?pc=<clientID>&returnTo=<path>` picks the `auth.providers` entry of that host with that
 //! `clientID` (or the only one), stores a PKCE verifier under the hash of a random state, puts the
 //! state in a short-lived `HttpOnly` cookie and redirects to the code host. The callback checks
 //! that the `state` parameter equals the cookie and takes the stored flow (once; a flow started
 //! for another host is refused), exchanges the code, loads the user, applies `allowGroups`
-//! (GitLab) or `allowOrgs` (GitHub, Gitea), resolves or creates the Sourcegull user
+//! (GitLab) or `allowOrgs` (GitHub, Gitea, Forgejo), resolves or creates the Sourcegull user
 //! ([`Authenticator::sign_in_external`]), stores the tokens encrypted, starts a session, queues a
 //! permissions sync and redirects to `returnTo`. Failures redirect to `/sign-in?error=<message>`.
 
@@ -31,7 +31,7 @@ use sourcegull_crypto::session::{generate_session_id, hash_session_id};
 use sourcegull_db::OAuthFlow;
 use sourcegull_http_extract::RequestAuth;
 use sourcegull_services::AppState;
-use sourcegull_types::ExternalServiceKind;
+use sourcegull_types::ExternalServiceKind as Host;
 use url::Url;
 
 use crate::auth_routes::{
@@ -42,44 +42,6 @@ use crate::auth_routes::{
 pub const STATE_COOKIE: &str = "sourcegull_oauth_state";
 /// How long a flow may take.
 pub const FLOW_TTL: Duration = Duration::from_secs(600);
-
-/// A code host that users can sign in with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Host {
-    Gitlab,
-    Github,
-    Gitea,
-}
-
-impl Host {
-    const ALL: [Host; 3] = [Host::Gitlab, Host::Github, Host::Gitea];
-
-    /// The provider `type`, the path segment of its routes and the `service_type` of its
-    /// accounts.
-    fn kind(self) -> &'static str {
-        match self {
-            Host::Gitlab => sourcegull_codehost_gitlab::SERVICE_TYPE,
-            Host::Github => sourcegull_codehost_github::SERVICE_TYPE,
-            Host::Gitea => sourcegull_codehost_gitea::SERVICE_TYPE,
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Host::Gitlab => "GitLab",
-            Host::Github => "GitHub",
-            Host::Gitea => "Gitea",
-        }
-    }
-
-    /// One of what `allow` lists, with its article.
-    fn membership(self) -> &'static str {
-        match self {
-            Host::Gitlab => "a group",
-            Host::Github | Host::Gitea => "an organization",
-        }
-    }
-}
 
 /// One code host entry of `auth.providers`.
 #[derive(Debug, Clone)]
@@ -99,7 +61,7 @@ impl Provider {
     fn from_config(p: &AuthProvider) -> Option<Self> {
         Some(match p {
             AuthProvider::Gitlab(g) => Self {
-                host: Host::Gitlab,
+                host: Host::GitLab,
                 url: g.url.clone(),
                 client_id: g.client_id.clone(),
                 client_secret: g.client_secret.clone(),
@@ -109,7 +71,7 @@ impl Provider {
                 display_name: g.display_name.clone(),
             },
             AuthProvider::Github(g) => Self {
-                host: Host::Github,
+                host: Host::GitHub,
                 url: g.url.clone(),
                 client_id: g.client_id.clone(),
                 client_secret: g.client_secret.clone(),
@@ -118,8 +80,12 @@ impl Provider {
                 allow: g.allow_orgs.clone(),
                 display_name: g.display_name.clone(),
             },
-            AuthProvider::Gitea(g) => Self {
-                host: Host::Gitea,
+            AuthProvider::Gitea(g) | AuthProvider::Forgejo(g) => Self {
+                host: if matches!(p, AuthProvider::Forgejo(_)) {
+                    Host::Forgejo
+                } else {
+                    Host::Gitea
+                },
                 url: g.url.clone(),
                 client_id: g.client_id.clone(),
                 client_secret: g.client_secret.clone(),
@@ -135,7 +101,7 @@ impl Provider {
     /// The flow's `provider`: host and client id, so a callback only takes its own host's
     /// flows.
     fn flow_key(&self) -> String {
-        format!("{}:{}", self.host.kind(), self.client_id)
+        format!("{}:{}", self.host.service_type(), self.client_id)
     }
 }
 
@@ -173,16 +139,16 @@ impl Client {
     }
 }
 
-/// The `/.auth/{gitlab,github,gitea}/*` routes. Merge into
+/// The `/.auth/{gitlab,github,gitea,forgejo}/*` routes. Merge into
 /// [`public_routes`](crate::public_routes).
 pub fn oauth_routes() -> Router<AppState> {
     Host::ALL.into_iter().fold(Router::new(), |r, host| {
         r.route(
-            &format!("/.auth/{}/login", host.kind()),
+            &format!("/.auth/{}/login", host.service_type()),
             get(move |state, query| login(host, state, query)),
         )
         .route(
-            &format!("/.auth/{}/callback", host.kind()),
+            &format!("/.auth/{}/callback", host.service_type()),
             get(move |state, auth, headers, query| callback(host, state, auth, headers, query)),
         )
     })
@@ -201,11 +167,11 @@ pub fn provider_buttons(state: &AppState) -> Vec<serde_json::Value> {
             AuthProvider::OpenIdConnect(p) => Some(crate::oidc_routes::provider_button(p)),
             p => Provider::from_config(p).map(|p| {
                 json!({
-                    "type": p.host.kind(),
+                    "type": p.host.service_type(),
                     "displayName": p.display_name.clone().unwrap_or_else(|| p.host.name().to_owned()),
                     "authenticationURL": format!(
                         "/.auth/{}/login?pc={}",
-                        p.host.kind(),
+                        p.host.service_type(),
                         percent_encoding::utf8_percent_encode(&p.client_id, percent_encoding::NON_ALPHANUMERIC)
                     ),
                 })
@@ -234,7 +200,7 @@ fn find_provider(state: &AppState, host: Host, client_id: Option<&str>) -> Optio
 
 /// Whether a live `kind` connection to the instance at `base` (a normalized URL) has an
 /// `authorization` block, so sign-in asks for the scopes its permissions sync reads with.
-async fn syncs_permissions(state: &AppState, kind: ExternalServiceKind, base: &str) -> bool {
+async fn syncs_permissions(state: &AppState, kind: Host, base: &str) -> bool {
     let registry = sourcegull_repos::Registry::default();
     let services = state.db.external_services(state.keyring.clone());
     match services.list_with_config(kind).await {
@@ -264,12 +230,10 @@ async fn oauth_client(state: &AppState, p: &Provider) -> Result<Client, String> 
         })?;
     let (url, id, secret) = (&p.url, &p.client_id, &p.client_secret);
     match p.host {
-        Host::Gitlab => GitLabOAuth::new(url, id, secret, &external).map(Client::Gitlab),
-        Host::Github => match GitHubOAuth::new(url, id, secret, &external, !p.allow.is_empty()) {
+        Host::GitLab => GitLabOAuth::new(url, id, secret, &external).map(Client::Gitlab),
+        Host::GitHub => match GitHubOAuth::new(url, id, secret, &external, !p.allow.is_empty()) {
             Ok(app) => {
-                let repos =
-                    syncs_permissions(state, ExternalServiceKind::GitHub, app.base_url().as_str())
-                        .await;
+                let repos = syncs_permissions(state, p.host, app.base_url().as_str()).await;
                 Ok(Client::Github(if repos {
                     app.with_repo_scope()
                 } else {
@@ -278,15 +242,15 @@ async fn oauth_client(state: &AppState, p: &Provider) -> Result<Client, String> 
             }
             Err(e) => Err(e),
         },
-        Host::Gitea => match GiteaOAuth::new(url, id, secret, &external) {
-            Ok(app) => {
-                let repos =
-                    syncs_permissions(state, ExternalServiceKind::Gitea, app.base_url().as_str())
-                        .await;
-                Ok(Client::Gitea(app.with_repo_scope(repos)))
+        Host::Gitea | Host::Forgejo => {
+            match GiteaOAuth::for_host(p.host, url, id, secret, &external) {
+                Ok(app) => {
+                    let repos = syncs_permissions(state, p.host, app.base_url().as_str()).await;
+                    Ok(Client::Gitea(app.with_repo_scope(repos)))
+                }
+                Err(e) => Err(e),
             }
-            Err(e) => Err(e),
-        },
+        }
     }
     .map_err(|e| e.to_string())
 }
@@ -449,7 +413,7 @@ async fn callback(
     };
     let Some(client_id) = flow
         .provider
-        .strip_prefix(host.kind())
+        .strip_prefix(host.service_type())
         .and_then(|rest| rest.strip_prefix(':'))
     else {
         return fail(&state, "The sign-in attempt expired. Try again.");
@@ -468,7 +432,7 @@ async fn callback(
         Ok(i) => i,
         Err(SignInError::Denied(msg)) => return fail(&state, &msg),
         Err(SignInError::CodeHost(e)) => {
-            tracing::warn!(host = host.kind(), error = %e, "code host sign-in failed");
+            tracing::warn!(host = host.service_type(), error = %e, "code host sign-in failed");
             return fail(&state, &format!("{name} sign-in failed. Try again."));
         }
     };
@@ -484,7 +448,7 @@ async fn callback(
     {
         Ok(s) => s,
         Err(AuthError::Internal(e)) => {
-            tracing::error!(host = host.kind(), error = %e, "code host sign-in failed");
+            tracing::error!(host = host.service_type(), error = %e, "code host sign-in failed");
             return fail(&state, "Sign-in failed. Try again.");
         }
         Err(e) => return fail(&state, &e.to_string()),
@@ -540,13 +504,17 @@ async fn identity(
                 "{} user {} is not a member of {} allowed to sign in.",
                 host.name(),
                 user.username,
-                host.membership(),
+                if host == Host::GitLab {
+                    "a group"
+                } else {
+                    "an organization"
+                },
             )));
         }
     }
     let auth_data = serde_json::to_vec(&token).map_err(|e| CodeHostError::Decode(e.to_string()))?;
     Ok(ExternalIdentity {
-        service_type: host.kind().to_owned(),
+        service_type: host.service_type().to_owned(),
         service_id: client.base_url().to_string(),
         client_id: provider.client_id.clone(),
         account_id: user.account_id.clone(),

@@ -72,8 +72,8 @@
 	<div>
 		<h1>Code host connections</h1>
 		<p class="page-description">
-			Each connection mirrors the repositories its configuration lists from a GitLab, GitHub or Gitea instance and keeps
-			them in sync.
+			Each connection mirrors the repositories its configuration lists from a GitLab, GitHub, Gitea or Forgejo instance
+			and keeps them in sync.
 		</p>
 		<RelatedLinks />
 	</div>
@@ -162,8 +162,9 @@
 						<td colspan="5" class="empty-cell">
 							No code host connections yet. Add a
 							<a href="/site-admin/external-services/new?kind=gitlab">GitLab</a>,
-							<a href="/site-admin/external-services/new?kind=github">GitHub</a> or
-							<a href="/site-admin/external-services/new?kind=gitea">Gitea</a> connection to start mirroring repositories.
+							<a href="/site-admin/external-services/new?kind=github">GitHub</a>,
+							<a href="/site-admin/external-services/new?kind=gitea">Gitea</a> or
+							<a href="/site-admin/external-services/new?kind=forgejo">Forgejo</a> connection to start mirroring repositories.
 						</td>
 					</tr>
 				{/if}

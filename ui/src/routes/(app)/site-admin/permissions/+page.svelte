@@ -158,7 +158,8 @@
 	const formatTime = (iso: string | null) => (iso ? formatDateTime(iso) : 'never');
 	const subjectName = (job: PermissionsSyncJobNode) =>
 		job.subject === null ? '(deleted)' : job.subject.__typename === 'User' ? job.subject.username : job.subject.name;
-	const providerLabel = (type: string) => ({ gitlab: 'GitLab', github: 'GitHub', gitea: 'Gitea' })[type] ?? type;
+	const providerLabel = (type: string) =>
+		({ gitlab: 'GitLab', github: 'GitHub', gitea: 'Gitea', forgejo: 'Forgejo' })[type] ?? type;
 	const reasonLabel = (kind: string) => kind.toLowerCase().replaceAll('_', ' ');
 
 	onMount(() => {

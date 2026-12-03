@@ -328,7 +328,9 @@ export type ExternalServiceKind =
   /** github.com or GitHub Enterprise Server. */
   | 'GITHUB'
   /** A Gitea instance. */
-  | 'GITEA';
+  | 'GITEA'
+  /** A Forgejo instance. */
+  | 'FORGEJO';
 
 /** The state of a sync run. */
 export type ExternalServiceSyncJobState =

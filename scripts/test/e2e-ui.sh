@@ -85,5 +85,7 @@ sleep 2
 
 for check in ${CHECKS:-search admin codenav codegraph policies executor-secrets autoindex batch-changes batch-specs connections repos-admin analytics insights insights-create watches}; do
   echo "== $check"
-  BASE="http://127.0.0.1:$PORT" node "ui/e2e/$check.cjs"
+  script=$check
+  if [ "$check" = forgejo ]; then script=gitea; fi
+  BASE="http://127.0.0.1:$PORT" node "ui/e2e/$script.cjs" "$check"
 done

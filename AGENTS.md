@@ -9,7 +9,7 @@ Self-hosted code search and code intelligence for GitLab, in Rust (SvelteKit UI)
 ## Fixed decisions (do not revisit without asking)
 - Rust. One binary with roles (`web`, `repo`, `worker`, `blob`, `executor`, `migrate`).
 - No features that depend on a vendor cloud. Install targets: Docker and Kubernetes Helm.
-- Code hosts: GitLab (gitlab.com and self-managed), GitHub (github.com and GitHub Enterprise Server) and Gitea, behind code-host traits. GitLab has every feature; GitHub and Gitea cover repository sync, webhooks and sign-in.
+- Code hosts: GitLab (gitlab.com and self-managed), GitHub (github.com and GitHub Enterprise Server), Gitea and Forgejo, behind code-host traits. GitLab has every feature; GitHub, Gitea and Forgejo cover repository sync, webhooks and sign-in.
 - Search index: our own format behind the `SearchIndex` trait.
 - No Redis. Caches, rate limits, sessions and pub/sub go through traits with in-process and Postgres implementations.
 - Performance is measured end to end, as the user sees it.

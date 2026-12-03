@@ -119,7 +119,7 @@ Publishing:
 
 Sourcegull pushes branches and opens merge requests with a GitLab token with `api` scope:
 your own (User settings → Bulk changes) or a site-wide one (Site admin → Bulk changes).
-Changesets are published to GitLab only, so a credential for a GitHub or Gitea connection is
+Changesets are published to GitLab only, so a credential for a GitHub, Gitea or Forgejo connection is
 rejected as invalid input.
 
 - **Commits signed by GitLab**: with `"batchChanges.commitViaAPI": true`, Sourcegull creates commits

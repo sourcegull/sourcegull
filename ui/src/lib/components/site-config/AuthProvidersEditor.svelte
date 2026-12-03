@@ -346,11 +346,12 @@
 									<li><strong>Save</strong> this page and sign in from a private window to try it.</li>
 								</ol>
 							</details>
-						{:else if provider.type === 'gitea'}
-							{@const apps = giteaApplicationURLs(provider.url)}
-							{@const redirect = redirectURI(externalURL, 'gitea')}
+						{:else if provider.type === 'gitea' || provider.type === 'forgejo'}
+							{@const label = provider.type === 'forgejo' ? 'Forgejo' : 'Gitea'}
+							{@const apps = giteaApplicationURLs(provider.url, provider.type)}
+							{@const redirect = redirectURI(externalURL, provider.type)}
 							<details class="setup" open={missing.length > 0}>
-								<summary>How to set up sign-in with Gitea</summary>
+								<summary>How to set up sign-in with {label}</summary>
 								<ol class="steps">
 									<li>
 										<strong>Set the external URL</strong>
@@ -361,11 +362,11 @@
 										{/if}
 									</li>
 									<li>
-										<strong>Set <em>Url</em> below</strong> to the Gitea instance{#if giteaBase(provider.url)}
+										<strong>Set <em>Url</em> below</strong> to the {label} instance{#if giteaBase(provider.url)}
 											(currently <code class="code-inline">{giteaBase(provider.url)}</code>){/if}.
 									</li>
 									<li>
-										<strong>Create an OAuth2 application in Gitea</strong>:
+										<strong>Create an OAuth2 application in {label}</strong>:
 										{#if apps}
 											<a href={apps.admin} target="_blank" rel="noopener noreferrer"
 												>Site Administration › Applications</a
@@ -382,19 +383,19 @@
 											<CopyField value={redirect} label="Redirect URI" />
 										{:else}
 											<p>
-												<code class="code-inline">&lt;externalURL&gt;/.auth/gitea/callback</code>
+												<code class="code-inline">&lt;externalURL&gt;/.auth/{provider.type}/callback</code>
 												<span class="muted">(set the external URL first)</span>
 											</p>
 										{/if}
 									</li>
 									<li>
-										Copy the <em>Client ID</em> and <em>Client Secret</em> below. Gitea shows the secret only once.
-										Sourcegull asks for the scopes <code class="code-inline">read:user</code> and
+										Copy the <em>Client ID</em> and <em>Client Secret</em> below. {label} shows the secret only once. Sourcegull
+										asks for the scopes <code class="code-inline">read:user</code> and
 										<code class="code-inline">read:organization</code>.
 									</li>
 									<li>
 										<strong>Optional:</strong> <em>Allow signup</em> creates a Sourcegull account on first sign-in
-										(without it, Gitea users can only sign in to an existing account with the same verified email);
+										(without it, {label} users can only sign in to an existing account with the same verified email);
 										<em>Allow orgs</em>
 										limits sign-in to members of those organizations.
 									</li>

@@ -5462,7 +5462,7 @@
         },
         "external_services_kind_check": {
           "kind": "check",
-          "definition": "CHECK ((kind = ANY (ARRAY['GITLAB'::text, 'GITHUB'::text, 'GITEA'::text])))"
+          "definition": "CHECK ((kind = ANY (ARRAY['GITLAB'::text, 'GITHUB'::text, 'GITEA'::text, 'FORGEJO'::text])))"
         },
         "external_services_pkey": {
           "kind": "primary key",

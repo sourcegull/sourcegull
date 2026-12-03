@@ -1879,7 +1879,7 @@ private repositories there.
 """
 type CodeHostSignIn {
 	"""
-	`gitlab`, `github` or `gitea`.
+	`gitlab`, `github`, `gitea` or `forgejo`.
 	"""
 	serviceType: String!
 	"""
@@ -1921,7 +1921,7 @@ type CodeHostState {
 	"""
 	providerID: ID!
 	"""
-	The code host type: `gitlab`, `github` or `gitea`.
+	The code host type: `gitlab`, `github`, `gitea` or `forgejo`.
 	"""
 	providerType: String!
 	"""
@@ -2748,7 +2748,7 @@ A user's account on a code host.
 type ExternalAccount {
 	id: ID!
 	"""
-	`gitlab`, `github` or `gitea`.
+	`gitlab`, `github`, `gitea` or `forgejo`.
 	"""
 	serviceType: String!
 	"""
@@ -2960,7 +2960,7 @@ type ExternalService implements Node {
 	"""
 	The webhook secret configured on the code host (the first of the configuration's
 	`webhooks`), masked: `…` and its last 4 characters. GitLab sends it as
-	`X-Gitlab-Token`, GitHub and Gitea sign deliveries with it. Null when none is
+	`X-Gitlab-Token`, GitHub, Gitea and Forgejo sign deliveries with it. Null when none is
 	configured. The secret itself is returned only by
 	`regenerateExternalServiceWebhookSecret`; the configuration shows it as `REDACTED`.
 	"""
@@ -3111,6 +3111,10 @@ enum ExternalServiceKind {
 	A Gitea instance.
 	"""
 	GITEA
+	"""
+	A Forgejo instance.
+	"""
+	FORGEJO
 }
 
 type ExternalServiceSyncError {

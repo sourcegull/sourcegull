@@ -124,6 +124,7 @@ pub enum CodeHostKind {
     Gitlab,
     Github,
     Gitea,
+    Forgejo,
 }
 
 impl CodeHostKind {
@@ -133,6 +134,7 @@ impl CodeHostKind {
             Self::Gitlab => "GITLAB",
             Self::Github => "GITHUB",
             Self::Gitea => "GITEA",
+            Self::Forgejo => "FORGEJO",
         }
     }
 }

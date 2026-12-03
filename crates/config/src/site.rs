@@ -704,6 +704,9 @@ pub enum AuthProvider {
     /// Gitea OAuth.
     #[serde(rename = "gitea")]
     Gitea(GiteaAuthProvider),
+    /// Forgejo OAuth.
+    #[serde(rename = "forgejo")]
+    Forgejo(GiteaAuthProvider),
     /// OpenID Connect.
     #[serde(rename = "openidconnect")]
     OpenIdConnect(OpenIdConnectAuthProvider),
@@ -787,20 +790,20 @@ fn default_github_url() -> String {
     "https://github.com/".to_string()
 }
 
-/// Gitea OAuth provider. Create an OAuth2 application in Gitea (Settings → Applications, or
+/// Gitea or Forgejo OAuth provider. Create an OAuth2 application on the instance (Settings → Applications, or
 /// Site Administration → Applications for the whole instance) with the redirect URI
-/// `<externalURL>/.auth/gitea/callback` and "Confidential client" checked, then copy its
+/// `<externalURL>/.auth/<provider-type>/callback` and "Confidential client" checked, then copy its
 /// Client ID and Client Secret here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GiteaAuthProvider {
-    /// Gitea instance URL, e.g. `https://gitea.example.com/`.
+    /// Instance URL, e.g. `https://gitea.example.com/`.
     pub url: String,
-    /// The Gitea OAuth2 application's "Client ID". The application needs the redirect URI
-    /// `<externalURL>/.auth/gitea/callback`.
+    /// The OAuth2 application's "Client ID". The application needs the redirect URI
+    /// `<externalURL>/.auth/<provider-type>/callback`.
     #[serde(rename = "clientID")]
     pub client_id: String,
-    /// The Gitea OAuth2 application's "Client Secret".
+    /// The OAuth2 application's "Client Secret".
     pub client_secret: String,
     /// Create an account on first sign-in.
     #[serde(default)]

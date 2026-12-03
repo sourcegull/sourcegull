@@ -10,6 +10,7 @@
 		safeReturnTo,
 		signIn
 	} from '#lib/auth.ts';
+	import ForgejoLogo from '#lib/components/ForgejoLogo.svelte';
 	import GiteaLogo from '#lib/components/GiteaLogo.svelte';
 	import GitHubLogo from '#lib/components/GitHubLogo.svelte';
 	import GitLabLogo from '#lib/components/GitLabLogo.svelte';
@@ -75,7 +76,8 @@
 		{#each providers as p (p.authenticationURL)}
 			<a class="btn full" href={providerSignInURL(p, returnTo)} data-sveltekit-reload>
 				{#if providerLogo(p) === 'gitlab'}<GitLabLogo />{:else if providerLogo(p) === 'github'}<GitHubLogo
-					/>{:else if providerLogo(p) === 'gitea'}<GiteaLogo />{:else}<Icon name="key" />{/if}
+					/>{:else if providerLogo(p) === 'gitea'}<GiteaLogo />{:else if providerLogo(p) === 'forgejo'}<ForgejoLogo
+					/>{:else}<Icon name="key" />{/if}
 				Sign in with {p.displayName}
 			</a>
 		{/each}

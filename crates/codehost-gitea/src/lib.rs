@@ -1,4 +1,4 @@
-//! The Gitea code host (self-hosted Gitea instances and gitea.com).
+//! The Gitea and Forgejo code hosts, including gitea.com and Codeberg.
 //!
 //! - [`config`]: the connection configuration, with validation and secret redaction.
 //! - [`client`]: the REST API client: rate limiting, retries, pagination.

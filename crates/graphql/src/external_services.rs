@@ -284,7 +284,7 @@ impl ExternalServiceNode {
 
     /// The webhook secret configured on the code host (the first of the configuration's
     /// `webhooks`), masked: `…` and its last 4 characters. GitLab sends it as
-    /// `X-Gitlab-Token`, GitHub and Gitea sign deliveries with it. Null when none is
+    /// `X-Gitlab-Token`, GitHub, Gitea and Forgejo sign deliveries with it. Null when none is
     /// configured. The secret itself is returned only by
     /// `regenerateExternalServiceWebhookSecret`; the configuration shows it as `REDACTED`.
     async fn webhook_secret(&self, ctx: &Context<'_>) -> Result<Option<String>> {
