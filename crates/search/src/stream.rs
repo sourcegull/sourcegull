@@ -224,6 +224,19 @@ pub struct Skipped {
     pub suggested: Option<SkippedSuggested>,
 }
 
+impl Skipped {
+    /// The search reached its result limit.
+    pub fn display_limit() -> Self {
+        Self {
+            reason: SkippedReason::DisplayLimit,
+            title: "display limit hit".to_owned(),
+            message: "Not all results were shown. Use `count:` to see more.".to_owned(),
+            severity: Severity::Info,
+            suggested: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkippedSuggested {

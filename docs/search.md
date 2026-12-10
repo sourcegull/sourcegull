@@ -257,6 +257,27 @@ and `exhaustiveTimeoutSeconds`). Use it for audits and exports.
   log). Only the creator and site admins see a job. Old jobs are removed after
   `searchJobs.retention`.
 
+## Searching from the terminal
+
+Set `SOURCEGULL_ENDPOINT` to the instance URL. For private repositories, set
+`SOURCEGULL_ACCESS_TOKEN` to a [personal access token](permissions.md#access-tokens).
+Instances with public access also accept anonymous searches.
+
+```sh
+gull search 'lang:rust "connection refused"'
+gull search --jsonl 'type:symbol lang:go NewClient' > symbols.jsonl
+```
+
+Pass the whole query as one argument. Use `--` before a query beginning with a dash.
+Matches stream to stdout. Content matches show `repository/path:line: text` with
+one-based line numbers. JSONL writes one streaming API match object per line, including
+the revision and match details supplied by the server.
+
+A complete search exits with status 0, including when there are no matches. Alerts, result
+limits, timeouts, unavailable repositories and interrupted streams exit with a nonzero
+status. Diagnostics go to stderr, so any matches already written remain usable. The usual
+exclusion of archives and forks from the query scope is informational.
+
 ## APIs
 
 - `GET /.api/search/stream?q=<query>` streams results as server-sent events (matches,

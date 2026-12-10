@@ -1088,6 +1088,7 @@ pub async fn run(
         for unit in list {
             let remaining = limit.saturating_sub(progress.match_count as usize);
             if remaining == 0 {
+                add_skipped(&mut progress, [Skipped::display_limit()]);
                 break;
             }
             let matcher = match RepoMatcher::new(unit.repos(), &scope, access.clone()) {
@@ -1135,15 +1136,16 @@ pub async fn run(
                             continue;
                         }
                     };
+                    let lookahead = remaining.saturating_add(1);
                     let mut matches = if preds.is_empty() {
-                        repo_matches(&catalog, &matcher, name_matcher.as_ref(), remaining)
+                        repo_matches(&catalog, &matcher, name_matcher.as_ref(), lookahead)
                     } else {
                         let (matches, skipped) = repo_matches_checked(
                             &state.repo_clients,
                             &catalog,
                             &matcher,
                             name_matcher.as_ref(),
-                            remaining,
+                            lookahead,
                             &preds,
                             predicate_cache.0.get(&cache_key).cloned(),
                             deadline,
@@ -1152,6 +1154,10 @@ pub async fn run(
                         add_skipped(&mut progress, skipped);
                         matches
                     };
+                    if matches.len() > remaining {
+                        matches.truncate(remaining);
+                        add_skipped(&mut progress, [Skipped::display_limit()]);
+                    }
                     if let Some((sel, _)) = &selector {
                         let mut sel = sel.lock().unwrap_or_else(|e| e.into_inner());
                         matches = sel.apply(matches);

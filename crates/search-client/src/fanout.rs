@@ -408,7 +408,7 @@ pub async fn search_repos(
 pub(crate) fn skipped_entry(reason: SkippedReason, names: &[String]) -> Skipped {
     let n = names.len();
     let (title, severity) = match reason {
-        SkippedReason::DisplayLimit => ("display limit hit".to_owned(), Severity::Info),
+        SkippedReason::DisplayLimit => return Skipped::display_limit(),
         SkippedReason::RepositoryMissing => (format!("{n} missing"), Severity::Info),
         SkippedReason::RepositoryCloning => (format!("{n} cloning"), Severity::Info),
         SkippedReason::ShardTimeout => (format!("{n} timed out"), Severity::Warn),
@@ -419,9 +419,6 @@ pub(crate) fn skipped_entry(reason: SkippedReason, names: &[String]) -> Skipped 
         _ => (format!("{n} errored"), Severity::Warn),
     };
     let message = match reason {
-        SkippedReason::DisplayLimit => {
-            "Not all results were shown. Use `count:` to see more.".to_owned()
-        }
         SkippedReason::BackendMissing => format!(
             "The repo node holding {} did not answer. It may be down or restarting, as during an \
              upgrade; search again once it is back.\n\n{}",

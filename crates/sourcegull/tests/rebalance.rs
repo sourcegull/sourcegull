@@ -197,9 +197,14 @@ async fn setup(t: &TestDb) -> Setup {
     }
 }
 
-/// Runs a single node over `data` until it has cloned the repo, then stops it.
-async fn clone_on_single_node(s: &Setup, data: PathBuf) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+/// Runs a node until it has cloned the repo, keeping its listener for a restart.
+async fn clone_on_single_node(s: &Setup, data: PathBuf) -> (String, TcpListener) {
+    let reserved = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .into_std()
+        .unwrap();
+    let listener = TcpListener::from_std(reserved.try_clone().unwrap()).unwrap();
     let a = addr(&listener);
     let node = RepoNode::open(
         s.db.clone(),
@@ -217,7 +222,7 @@ async fn clone_on_single_node(s: &Setup, data: PathBuf) -> String {
     assert_eq!(shard(&s.db, s.repo.id).await.as_deref(), Some(a.as_str()));
     cancel.cancel();
     running.await.unwrap().unwrap();
-    a
+    (a, TcpListener::from_std(reserved).unwrap())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -236,7 +241,7 @@ async fn scale_out_copies_flips_and_cleans_up() {
 
     // One node: it clones and indexes the repo.
     let data_a = tmp.join("data-a");
-    let a = clone_on_single_node(&s, data_a.clone()).await;
+    let (a, listener_a) = clone_on_single_node(&s, data_a.clone()).await;
     let original_refs = refs(&sourcegull_gitstore::Layout::new(&data_a).repo_dir(repo.id));
 
     // A second node whose address makes it the repo's hash owner.
@@ -250,9 +255,6 @@ async fn scale_out_copies_flips_and_cleans_up() {
     let nodes = vec![a.clone(), b.clone()];
 
     // The first node restarts with the new list; the second is not up yet: nothing is planned.
-    let listener_a = TcpListener::bind(a.trim_start_matches("http://"))
-        .await
-        .unwrap();
     let node_a = RepoNode::open(
         db.clone(),
         Some(keyring.clone()),
@@ -407,7 +409,7 @@ async fn repos_of_a_removed_node_that_is_gone_are_recloned() {
     let Some(t) = TestDb::new().await else { return };
     let s = setup(&t).await;
     let (db, repo) = (s.db.clone(), s.repo.clone());
-    let a = clone_on_single_node(&s, s.tmp.path().join("data-a")).await;
+    let (a, old_listener) = clone_on_single_node(&s, s.tmp.path().join("data-a")).await;
     // The node was removed and shut down long ago.
     sqlx::query("UPDATE repo_nodes SET seen_at = now() - interval '1 hour' WHERE addr = $1")
         .bind(&a)
@@ -417,6 +419,7 @@ async fn repos_of_a_removed_node_that_is_gone_are_recloned() {
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let b = addr(&listener);
+    drop(old_listener);
     let node_b = RepoNode::open(
         db.clone(),
         Some(s.keyring.clone()),
@@ -464,7 +467,7 @@ async fn pinned_repo_moves_to_its_node_and_back_when_unpinned() {
         s.repo.clone(),
     );
     let data_a = tmp.join("data-a");
-    let a = clone_on_single_node(&s, data_a.clone()).await;
+    let (a, listener_a) = clone_on_single_node(&s, data_a.clone()).await;
 
     // A second node that does not own the repo by hash: nothing moves until it is pinned.
     let (listener_b, b) = loop {
@@ -475,9 +478,6 @@ async fn pinned_repo_moves_to_its_node_and_back_when_unpinned() {
         }
     };
     let nodes = vec![a.clone(), b.clone()];
-    let listener_a = TcpListener::bind(a.trim_start_matches("http://"))
-        .await
-        .unwrap();
     let node_a = RepoNode::open(
         db.clone(),
         Some(keyring.clone()),
@@ -556,7 +556,7 @@ async fn node_stays_live_while_cleanup_is_slower_than_the_live_window() {
     let s = setup(&t).await;
     let (db, repo) = (s.db.clone(), s.repo.clone());
     let data = s.tmp.path().join("data-a");
-    let a = clone_on_single_node(&s, data.clone()).await;
+    let (a, listener) = clone_on_single_node(&s, data.clone()).await;
 
     // A move away from the node whose cleanup is due; holding its row locked makes the
     // cleanup (marking the move done) wait.
@@ -576,9 +576,6 @@ async fn node_stays_live_while_cleanup_is_slower_than_the_live_window() {
         .await
         .unwrap();
 
-    let listener = TcpListener::bind(a.trim_start_matches("http://"))
-        .await
-        .unwrap();
     let cfg = config(&a, std::slice::from_ref(&a), data);
     let live_window = (cfg.rebalance_interval * 6).max(Duration::from_secs(5));
     let node = RepoNode::open(db.clone(), Some(s.keyring.clone()), s.site.clone(), cfg).unwrap();
@@ -698,7 +695,7 @@ async fn writes_that_end_after_the_flip_leave_the_new_owner_alone() {
     let s = setup(&t).await;
     let (db, repo, work) = (s.db.clone(), s.repo.clone(), s.work.clone());
     let data_a = s.tmp.path().join("data-a");
-    let a = clone_on_single_node(&s, data_a.clone()).await;
+    let (a, _) = clone_on_single_node(&s, data_a.clone()).await;
     let node_a = RepoNode::open(
         db.clone(),
         Some(s.keyring.clone()),
