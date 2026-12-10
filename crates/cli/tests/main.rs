@@ -3,3 +3,5 @@
 
 mod batch;
 mod gitlab_ci_template;
+mod search;
+mod server;

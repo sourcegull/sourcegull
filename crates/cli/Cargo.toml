@@ -1,6 +1,6 @@
 [package]
 name = "sourcegull-cli"
-description = "The `gull` command-line client: `code-intel upload` and `batch new|validate|preview|apply`."
+description = "The `gull` command-line client for search, code intelligence and bulk changes."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -26,6 +26,7 @@ sourcegull-batches-template = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 clap = { workspace = true }
+eventsource-stream = "0.2.3"
 flate2 = "1"
 futures = { workspace = true }
 hex = { workspace = true }

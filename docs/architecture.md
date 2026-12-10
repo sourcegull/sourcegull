@@ -29,7 +29,7 @@ Other subcommands of the same binary:
 - `sourcegull monitoring generate`: writes the Grafana dashboards, Prometheus rules and
   [alert docs](observability/) from their definitions in `crates/monitoring`.
 
-The `gull` binary is the command-line client (SCIP uploads, bulk changes); it ships in the
+The `gull` binary is the command-line client (search, SCIP uploads, bulk changes); it ships in the
 same image.
 
 Every process listens on `:6060` (internal: `/metrics`, `/healthz`, `/readyz`, and the blob API

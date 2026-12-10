@@ -1,5 +1,6 @@
 //! `gull`, the Sourcegull command-line client.
 //!
+//! `gull search` streams search results to the terminal or as JSONL.
 //! `gull code-intel upload` uploads SCIP indexes. Flags are accepted in single-dash form
 //! (`-flag=value`, see [`args`]), and the instance comes from `SOURCEGULL_ENDPOINT` /
 //! `SOURCEGULL_ACCESS_TOKEN` or the alternative names `SRC_ENDPOINT` / `SRC_ACCESS_TOKEN`. In
@@ -13,6 +14,7 @@ pub mod batch;
 pub mod codeintel;
 pub mod env;
 pub mod scip;
+pub mod search;
 
 use clap::{Parser, Subcommand};
 
@@ -27,6 +29,8 @@ pub struct Cli {
 /// Top-level command groups.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Search repositories visible to the current user.
+    Search(search::SearchArgs),
     /// Code intelligence: upload SCIP indexes.
     #[command(name = "code-intel")]
     CodeIntel {
@@ -68,6 +72,7 @@ Examples:
 pub async fn run(argv: Vec<String>) -> anyhow::Result<()> {
     let cli = Cli::parse_from(args::normalize(argv));
     match cli.command {
+        Command::Search(args) => search::run(&args, &env::ProcessEnv).await,
         Command::CodeIntel {
             command: CodeIntelCommand::Upload(a),
         } => codeintel::upload(&a, &env::ProcessEnv, &codeintel::upload::SystemGit).await,
