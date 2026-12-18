@@ -82,6 +82,7 @@ pub const RELEASES: &[Release] = &[
     release!("0.13.0", 20261211000001),
     release!("0.13.1", 20261211000001),
     release!("0.14.0", 20261211000001),
+    release!("0.14.1", 20261211000001),
 ];
 
 /// The description of the schema of every embedded migration (the version under
