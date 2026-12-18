@@ -101,6 +101,10 @@ browser and set a new password.
    and `read_api`.
 3. Copy its Application ID and Secret into `clientID` and `clientSecret`.
 
+If GitLab uses a private CA, install its CA certificate in the system trust store of every
+Sourcegull web container. OAuth sign-in uses the system and bundled roots. The `certificate`
+field on a GitLab connection applies only to that connection.
+
 `allowSignup` creates a Sourcegull account on first sign-in; without it, GitLab users can only sign
 in to an existing account with the same verified email (see [linking by
 email](#linking-by-email)). `allowGroups` admits only members of those groups. Signing in with

@@ -43,5 +43,8 @@ axum = { workspace = true, optional = true }
 
 [dev-dependencies]
 sourcegull-codehost-gitlab = { workspace = true, features = ["testing"] }
+rcgen = "0.14"
+tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 wiremock = { workspace = true }
