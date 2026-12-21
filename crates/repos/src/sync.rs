@@ -2,11 +2,11 @@
 //!
 //! A sync lists the connection's repos through its [`RepoSource`] and upserts them in batches
 //! (new repos get a clone request; repos whose `last_activity_at` moved get a fetch request).
-//! It is a full listing when the connection has never completed one, when the last one is
-//! older than [`FULL_SYNC_INTERVAL`], or when the source cannot list incrementally; otherwise
-//! it only asks for repos active since the watermark. Only a full listing without errors
-//! deletes: repos the connection no longer lists are unlinked, and soft-deleted when no other
-//! connection lists them.
+//! Discovery runs a full listing on first sync, after a configuration change or repository
+//! lifecycle event, when the last full listing is older than [`FULL_SYNC_INTERVAL`], or when
+//! the source cannot list incrementally. Other runs ask for repos active since the watermark.
+//! Only a successful full listing unlinks repos the connection no longer lists. Repos are
+//! soft-deleted once no connection lists them.
 //!
 //! A connection that registers its webhooks (`webhooks.autoRegister`) then has a hook ensured
 //! on every listed repo after a full listing, and on new repos after an incremental one, and
@@ -97,6 +97,9 @@ impl Syncer {
 
     /// Whether the next sync of `svc` must be a full listing.
     pub fn needs_full(svc: &ExternalService, now: DateTime<Utc>) -> bool {
+        if svc.full_sync_requested_at.is_some() {
+            return true;
+        }
         match (svc.sync_watermark, svc.last_full_sync_at) {
             (Some(_), Some(last_full)) => {
                 now.signed_duration_since(last_full)
@@ -167,6 +170,7 @@ impl Syncer {
             .record_sync(
                 id,
                 &SyncOutcome {
+                    full_sync_requested_at: svc.full_sync_requested_at,
                     full: stats.is_some_and(|s| s.full),
                     watermark,
                     error,

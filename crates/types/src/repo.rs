@@ -110,6 +110,8 @@ pub struct ExternalService {
     pub next_sync_at: Option<DateTime<Utc>>,
     /// When the last full (non-incremental) listing finished successfully.
     pub last_full_sync_at: Option<DateTime<Utc>>,
+    /// The pending full listing request, cleared by a successful full sync.
+    pub full_sync_requested_at: Option<DateTime<Utc>>,
     /// The incremental listing watermark: the newest `last_activity_at` seen.
     pub sync_watermark: Option<DateTime<Utc>>,
     /// The error of the last sync, if it failed.

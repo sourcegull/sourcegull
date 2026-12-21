@@ -405,6 +405,93 @@ fn hook_headers(token: &str, event: &str) -> HeaderMap {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn lifecycle_hooks_force_full_discovery_even_with_a_queued_sync() {
+    let Some(env) = setup().await else { return };
+    let svc = env.service(r#", "systemHook": true"#).await;
+    let syncer = env.syncer();
+    let cancel = CancellationToken::new();
+    syncer.sync(svc, None, &cancel).await.unwrap();
+    env.complete_jobs().await;
+    let store = env.db.external_services(None);
+    let connection = store.get(svc).await.unwrap().unwrap();
+    assert!(!Syncer::needs_full(&connection, Utc::now()));
+    let host = env.gitlab.url.trim_start_matches("http://");
+    let repos = env.db.repos();
+    let api = repos
+        .get_by_name(&format!("{host}/acme/api"))
+        .await
+        .unwrap()
+        .unwrap();
+    let ingest = env.ingest();
+    let headers = hook_headers("hooksecret", "System Hook");
+
+    // None of the changes moves the activity watermark.
+    for (event, id, path) in [
+        ("project_create", 4, "acme/new"),
+        ("project_rename", 1, "acme/renamed"),
+        ("project_transfer", 1, "other/renamed"),
+        ("project_destroy", 4, ""),
+    ] {
+        env.gitlab.with(|s| {
+            s.projects.retain(|p| p["id"] != id);
+            if !path.is_empty() {
+                s.projects.push(project(id, path, t(1)));
+            }
+        });
+        let job = env
+            .db
+            .sync_jobs()
+            .enqueue(svc, sourcegull_db::SyncReason::Scheduled)
+            .await
+            .unwrap()
+            .unwrap();
+        let body = format!(r#"{{"event_name":"{event}","project_id":{id}}}"#);
+        for _ in 0..2 {
+            let out = ingest
+                .handle(
+                    WebhookTarget::Uuid(&connection.webhook_uuid),
+                    &headers,
+                    body.as_bytes(),
+                )
+                .await;
+            assert_eq!(out.status, 200);
+            assert!(matches!(
+                out.events.as_slice(),
+                [DomainEvent::RepoChanged { .. }]
+            ));
+        }
+        let jobs = env.db.sync_jobs().list(svc, 1, 0).await.unwrap();
+        assert_eq!(jobs[0].id, job);
+        let stats = syncer.sync(svc, Some(job.get()), &cancel).await.unwrap();
+        assert!(stats.full, "{event}");
+        if path.is_empty() {
+            assert_eq!(stats.deleted, 1);
+            assert!(
+                repos
+                    .get_by_name(&format!("{host}/acme/new"))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        } else {
+            let repo = repos
+                .get_by_name(&format!("{host}/{path}"))
+                .await
+                .unwrap()
+                .unwrap();
+            if id == 1 {
+                assert_eq!(repo.id, api.id, "identity after {event}");
+            }
+        }
+        env.complete_jobs().await;
+        assert!(!Syncer::needs_full(
+            &store.get(svc).await.unwrap().unwrap(),
+            Utc::now()
+        ));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn push_webhooks_record_ref_events_and_request_fetches() {
     let Some(env) = setup().await else { return };
     let svc = env.service(r#", "systemHook": true"#).await;

@@ -111,14 +111,24 @@ impl SyncJobStore {
         config
     }
 
-    /// Queues a sync of a live connection unless one is already queued. Returns the new job
-    /// id, or `None` when a job was already queued (or the connection does not exist).
+    /// Queues a sync of an idle, live connection. Returns the new job id, or `None` if
+    /// the request was coalesced or the connection does not exist. A lifecycle event must
+    /// trigger a full listing even if a scheduled job is already queued or running.
     pub async fn enqueue(
         &self,
         id: ExternalServiceId,
         reason: SyncReason,
     ) -> Result<Option<ExternalServiceSyncJobId>> {
         let mut tx = self.pool.begin().await?;
+        if matches!(reason, SyncReason::Webhook | SyncReason::ConfigChanged) {
+            sqlx::query(
+                "UPDATE external_services SET full_sync_requested_at = clock_timestamp(),
+                     next_sync_at = now() WHERE id = $1 AND deleted_at IS NULL",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
         let job = enqueue_sync_job(&mut tx, id, reason).await?;
         tx.commit().await?;
         Ok(job)
@@ -254,8 +264,9 @@ impl SyncJobStore {
     }
 }
 
-/// Inserts a queued sync job for a live connection in `tx` (no-op when one is queued) and
-/// notifies workers on commit.
+/// Inserts a queued sync job for an idle connection and notifies workers on commit.
+/// A running worker reads the pending request before listing. If the request arrives
+/// later, the scheduler picks it up as soon as the worker finishes.
 pub(crate) async fn enqueue_sync_job(
     tx: &mut PgConnection,
     id: ExternalServiceId,
@@ -264,6 +275,9 @@ pub(crate) async fn enqueue_sync_job(
     let job: Option<ExternalServiceSyncJobId> = sqlx::query_scalar(
         "INSERT INTO external_service_sync_jobs (external_service_id, reason)
          SELECT id, $2 FROM external_services WHERE id = $1 AND deleted_at IS NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM external_service_sync_jobs
+               WHERE external_service_id = $1 AND state IN ('queued', 'processing'))
          ON CONFLICT DO NOTHING
          RETURNING id",
     )

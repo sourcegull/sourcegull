@@ -291,13 +291,25 @@ impl RepoSource for GitLabSource {
                     ProjectRef::Name { name } => name.clone(),
                     ProjectRef::Id { id } => id.to_string(),
                 };
-                self.client.project(&key).await.map_err(|e| match e {
-                    CodeHostError::NotFound(_) => {
-                        CodeHostError::NotFound(format!("project {key:?}"))
+                match self.client.project(&key).await {
+                    Err(CodeHostError::NotFound(_)) => {
+                        // An excluded selector no longer needs to resolve. For other projects a
+                        // 404 can also mean the token lost access, so keep the listing partial.
+                        if self.excludes.iter().any(|e| match &p {
+                            ProjectRef::Id { id } => e.id == Some(*id),
+                            ProjectRef::Name { name } => e.name.as_deref()
+                                .is_some_and(|n| n.eq_ignore_ascii_case(name)),
+                        }) {
+                            return None;
+                        }
+                        Some(Err(CodeHostError::NotFound(format!(
+                            "explicit project {key:?}: check token access or remove the missing entry from projects"
+                        ))))
                     }
-                    other => other,
-                })
+                    result => Some(result),
+                }
             })
+            .filter_map(futures::future::ready)
             .boxed();
         let queries: Vec<String> = self
             .conn

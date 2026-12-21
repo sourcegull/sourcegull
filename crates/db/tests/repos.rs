@@ -156,6 +156,7 @@ async fn external_service_crud_encrypts_config() {
         .record_sync(
             id,
             &SyncOutcome {
+                full_sync_requested_at: None,
                 full: true,
                 watermark: Some(watermark),
                 error: None,
@@ -208,6 +209,83 @@ async fn external_service_crud_encrypts_config() {
     assert!(store.get(id).await.unwrap().is_none());
     assert!(store.soft_delete(id).await.unwrap_err().is_not_found());
     assert_eq!(store.count(None).await.unwrap(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn full_sync_requests_survive_overlapping_runs_and_failures() {
+    let Some((_t, db, keyring)) = setup().await else {
+        return;
+    };
+    let id = service(&db, &keyring, "one").await;
+    let store = db.external_services(Some(keyring));
+    let jobs = db.sync_jobs();
+
+    // A hook coalesces with the queued job. The worker starts with that request.
+    assert!(
+        jobs.enqueue(id, SyncReason::Webhook)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let first = store.get(id).await.unwrap().unwrap();
+    assert!(first.full_sync_requested_at.is_some());
+    sourcegull_db::sqlx::query("UPDATE external_service_sync_jobs SET state = 'processing'")
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+    // A config edit and another event during the listing need just one follow-up.
+    let edited = store
+        .update(
+            id,
+            &ExternalServiceUpdate {
+                config: Some(r#"{"url":"https://gitlab.example.com","token":"changed"}"#.into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_ne!(edited.full_sync_requested_at, first.full_sync_requested_at);
+    assert!(
+        jobs.enqueue(id, SyncReason::Webhook)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let pending = store.get(id).await.unwrap().unwrap().full_sync_requested_at;
+    assert_ne!(pending, edited.full_sync_requested_at);
+    assert_eq!(jobs.list(id, 10, 0).await.unwrap().len(), 1);
+    let mut outcome = SyncOutcome {
+        full_sync_requested_at: first.full_sync_requested_at,
+        full: true,
+        watermark: Some(Utc::now()),
+        error: None,
+        next_sync_at: Utc::now() + Duration::hours(1),
+    };
+    store.record_sync(id, &outcome).await.unwrap();
+    let after = store.get(id).await.unwrap().unwrap();
+    assert_eq!(after.full_sync_requested_at, pending);
+    assert!(after.sync_watermark.is_none());
+    assert!(jobs.enqueue_due().await.unwrap().is_empty());
+    sourcegull_db::sqlx::query("UPDATE external_service_sync_jobs SET state = 'completed'")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(jobs.enqueue_due().await.unwrap(), [id]);
+    assert!(jobs.enqueue_due().await.unwrap().is_empty());
+
+    // A failure keeps the request but respects the scheduled retry interval.
+    outcome.full_sync_requested_at = pending;
+    outcome.error = Some("partial listing".into());
+    store.record_sync(id, &outcome).await.unwrap();
+    let failed = store.get(id).await.unwrap().unwrap();
+    assert_eq!(failed.full_sync_requested_at, pending);
+    assert!(failed.next_sync_at.unwrap() > Utc::now());
+    outcome.error = None;
+    store.record_sync(id, &outcome).await.unwrap();
+    let synced = store.get(id).await.unwrap().unwrap();
+    assert!(synced.full_sync_requested_at.is_none());
+    assert!(synced.sync_watermark.is_some());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

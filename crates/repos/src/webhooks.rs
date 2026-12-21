@@ -7,7 +7,7 @@
 //!   repo update request at [`RepoUpdatePriority::IMMEDIATE`] (coalesced per repo), which
 //!   wakes the repo node through `NOTIFY queue_repo_update_jobs`. Unknown repos (not
 //!   mirrored, or excluded) are ignored.
-//! - [`DomainEvent::RepoChanged`]: a sync of the connection (reason `webhook`).
+//! - [`DomainEvent::RepoChanged`]: a full sync of the connection (reason `webhook`).
 //! - [`DomainEvent::UserPermsChanged`]: a permissions sync of the Sourcegull user who owns the
 //!   code host account (reason `webhook`), or else of the user with the same username (who
 //!   the `identityProvider: username` sync matches). Unknown users are ignored.
