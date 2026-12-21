@@ -16,6 +16,10 @@ Self-hosted code search and code intelligence for GitLab, in Rust (SvelteKit UI)
 
 ## Conventions
 - Build, test and check in Docker: `scripts/dev test`, `scripts/dev check`, `scripts/dev e2e`.
+- Before opening a pull request, run the applicable checks in `CONTRIBUTING.md` on the
+  proposed changes and wait for every run to finish. Verify exit codes and test summaries.
+  Report actual results, including failures and reasons for skips or blocked checks. Never
+  open a PR with tests still running or queued. Rerun affected checks after fixes.
 - Show every UI change to the developer running in the browser before calling it done. Use Vite
   on `:5173` (hot reload, under 0.1 s), not an image build (~4 min); see "Seeing a UI change" in
   `docs/development.md`.
