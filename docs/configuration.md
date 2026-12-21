@@ -228,6 +228,68 @@ api "$(jq -n --arg subject "<site id>" --arg contents "$(cat settings.jsonc)" --
 The schema can be introspected, and the site configuration's JSON Schema is at
 `/.api/site-config-schema`. Revoke the token when the work is done.
 
+## Managing GitLab repositories through GraphQL
+
+Send requests to `/.api/graphql` with a site administrator's
+[access token](permissions.md#access-tokens). To find the connection ID, set
+`SOURCEGULL_ADMIN_TOKEN` in your shell and run the following against your instance.
+
+```sh
+curl -sS https://sourcegull.example.com/.api/graphql \
+  -H "Authorization: token $SOURCEGULL_ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"query":"{ externalServices(first: 100) { nodes { id kind displayName managedBy lastSyncError } pageInfo { hasNextPage endCursor } } }"}'
+```
+
+Choose the `GITLAB` connection. If `managedBy` is set, edit its
+[resources file](#resources-file) instead. To list repositories with a text search index,
+use the connection ID as `$id`. Pass `pageInfo.endCursor` as `$after` for the next page
+while `hasNextPage` is true. Omit both index filters to include repositories still
+waiting to be cloned or indexed.
+
+```graphql
+query Indexed($id: ID!, $after: String) {
+  repositories(externalService: $id, indexed: true, notIndexed: false, first: 100, after: $after) {
+    nodes { id name }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+```
+
+The following operations accept the same variables. Run one operation at a time.
+
+```graphql
+mutation Add($input: ExternalServiceRepositoriesInput!) {
+  addRepositoriesToExternalService(input: $input) { changed warnings }
+}
+
+mutation Remove($input: ExternalServiceRepositoriesInput!) {
+  removeRepositoriesFromExternalService(input: $input) { changed warnings }
+}
+```
+
+```json
+{
+  "input": {
+    "externalService": "<connection ID>",
+    "repositories": ["platform/api", "12345"]
+  }
+}
+```
+
+Use GitLab paths without the host or numeric GitLab project IDs as strings. Paths and IDs
+are separate entries. Use the same form to undo a change. Adding a project puts it in
+`projects` and clears matching exact exclusions. Removing one deletes the matching entry
+and, when a discovery query is active, adds an exclusion so the query cannot bring it back.
+Adding a path that matches an exclusion pattern rejects the batch. Other exclusions,
+including empty-project rules, still apply at sync time. Removing a repository from a
+connection leaves the GitLab project intact.
+
+Each batch updates one connection atomically. An invalid entry rejects the batch.
+Repeating a request that leaves the configuration unchanged returns `changed: false`.
+A change requests a [full listing](install.md#keeping-the-gitlab-repository-list-current).
+GitLab resolves projects during that sync. Check `warnings` and the connection's
+`lastSyncError` or `syncJobs` before assuming the requested projects are available.
+
 ## Encryption keys
 
 Secrets in the database (code host tokens, OAuth credentials, executor secrets, webhook secrets

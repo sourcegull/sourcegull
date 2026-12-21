@@ -196,6 +196,14 @@ const REGENERATE: &str = "mutation R($id: ID!) {
     regenerateExternalServiceWebhookSecret(id: $id) {
         webhookSecret externalService { id webhookSecret config } } }";
 const SYNC: &str = "mutation S($id: ID!) { syncExternalService(id: $id) { alwaysNil } }";
+const ADD_REPOS: &str = "mutation AddRepos($input: ExternalServiceRepositoriesInput!) {
+    edit: addRepositoriesToExternalService(input: $input) { changed warnings } }";
+const REMOVE_REPOS: &str = "mutation RemoveRepos($input: ExternalServiceRepositoriesInput!) {
+    edit: removeRepositoriesFromExternalService(input: $input) { changed warnings } }";
+
+fn selection(id: &str, repositories: &[&str]) -> Value {
+    json!({ "input": { "externalService": id, "repositories": repositories } })
+}
 
 impl Env {
     async fn add(&self) -> (String, ExternalServiceId) {
@@ -234,6 +242,8 @@ async fn admin_only() {
         (CHECK_CONFIG, config.clone()),
         (CANCEL, json!({ "id": "RXh0ZXJuYWxTZXJ2aWNlU3luY0pvYjox" })),
         (REGENERATE, json!({ "id": id })),
+        (ADD_REPOS, selection(&id, &["acme/api"])),
+        (REMOVE_REPOS, selection(&id, &["acme/api"])),
         (SYNC, json!({ "id": id })),
         (CHECK, json!({ "id": id })),
         (
@@ -250,6 +260,131 @@ async fn admin_only() {
         );
         env.err(None, query, vars, "UNAUTHORIZED").await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn repository_selection_is_atomic_and_respects_managed_connections() {
+    let Some(env) = setup().await else { return };
+    let (id, sid) = env.add().await;
+    let store = env.db.external_services(Some(env.keyring.clone()));
+    let initial = store.config(sid).await.unwrap();
+    for query in [ADD_REPOS, REMOVE_REPOS] {
+        env.err(Some(env.admin), query, selection(&id, &[]), "INVALID_INPUT")
+            .await;
+        env.err(
+            Some(env.admin),
+            query,
+            selection(&id, &["acme/api", "bad path"]),
+            "VALIDATION",
+        )
+        .await;
+    }
+    env.db
+        .declared()
+        .set_object("connections", "dev", &sid.get().to_string(), b"h")
+        .await
+        .unwrap();
+    for query in [ADD_REPOS, REMOVE_REPOS] {
+        env.err(
+            Some(env.admin),
+            query,
+            selection(&id, &["acme/api"]),
+            "READ_ONLY",
+        )
+        .await;
+    }
+    assert_eq!(store.config(sid).await.unwrap(), initial);
+
+    let other = store
+        .create(&sourcegull_db::NewExternalService {
+            kind: ExternalServiceKind::Gitea,
+            display_name: "Other host".into(),
+            config: r#"{"url":"https://git.example.com","token":"tok"}"#.into(),
+        })
+        .await
+        .unwrap();
+    let other_id = sourcegull_services::relay::marshal_id("ExternalService", other.id.get());
+    env.err(
+        Some(env.admin),
+        ADD_REPOS,
+        selection(&other_id, &["acme/api"]),
+        "VALIDATION",
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn repository_selection_syncs_and_retries_are_noops() {
+    let Some(env) = setup().await else { return };
+    let (id, sid) = env.add().await;
+    let admin = Some(env.admin);
+    let store = env.db.external_services(Some(env.keyring.clone()));
+    let syncer = Syncer::new(
+        env.db.clone(),
+        Some(env.keyring.clone()),
+        Registry::default(),
+        env.config.clone(),
+    );
+    let cancel = CancellationToken::new();
+    let batch = selection(&id, &["acme/api", "2", "acme/api"]);
+    for (query, expected) in [(ADD_REPOS, 3), (REMOVE_REPOS, 1), (ADD_REPOS, 3)] {
+        // Clear the pending job so each edit must queue its own sync.
+        let job = env.jobs(&id, 1, None).await["nodes"][0]["id"].clone();
+        env.ok(admin, CANCEL, json!({ "id": job })).await;
+        let result = env.ok(admin, query, batch.clone()).await;
+        assert_eq!(result["edit"]["changed"], true);
+        let jobs = env.jobs(&id, 1, None).await;
+        assert_eq!(jobs["nodes"][0]["reason"], "config_changed");
+        assert_eq!(jobs["nodes"][0]["state"], "QUEUED");
+        let stats = syncer.sync(sid, None, &cancel).await.unwrap();
+        assert!(stats.full);
+        let listed = env
+            .ok(
+                admin,
+                "query List($id: ID!) { repositories(externalService: $id) { totalCount } }",
+                json!({ "id": id }),
+            )
+            .await;
+        assert_eq!(listed["repositories"]["totalCount"], expected);
+        let stored = store.config(sid).await.unwrap();
+        assert!(stored.contains("// mock GitLab"));
+        let config = sourcegull_config::parse_jsonc(&stored).unwrap();
+        assert_eq!(config["token"], "tok");
+        assert_eq!(config["webhooks"][0]["secret"], "hook-secret");
+        let updated = store.get(sid).await.unwrap().unwrap().updated_at;
+        let retry = env.ok(admin, query, batch.clone()).await;
+        assert_eq!(retry["edit"]["changed"], false);
+        assert_eq!(store.get(sid).await.unwrap().unwrap().updated_at, updated);
+    }
+    let events = env
+        .db
+        .security_events()
+        .list_recent(admin, 10)
+        .await
+        .unwrap();
+    let edits: Vec<_> = events
+        .iter()
+        .filter(|e| e.name == "ExternalServiceUpdated")
+        .map(|e| e.argument["repositorySelection"].as_str().unwrap())
+        .collect();
+    assert_eq!(edits, ["add", "remove", "add"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_repository_selection_edits_are_merged() {
+    let Some(env) = setup().await else { return };
+    let (id, sid) = env.add().await;
+    let admin = Some(env.admin);
+    tokio::join!(
+        env.ok(admin, ADD_REPOS, selection(&id, &["acme/api"])),
+        env.ok(admin, ADD_REPOS, selection(&id, &["2"])),
+    );
+    let store = env.db.external_services(Some(env.keyring.clone()));
+    let config = sourcegull_config::parse_jsonc(&store.config(sid).await.unwrap()).unwrap();
+    let projects = config["projects"].as_array().unwrap();
+    assert_eq!(projects.len(), 2);
+    assert!(projects.contains(&json!({ "name": "acme/api" })));
+    assert!(projects.contains(&json!({ "id": 2 })));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

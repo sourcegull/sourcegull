@@ -338,6 +338,30 @@ impl Registry {
         }
     }
 
+    /// Edits the explicit repository selection and its exclusions. The returned text is
+    /// unchanged when the requested selection is already in effect.
+    pub fn edit_repositories(
+        &self,
+        kind: ExternalServiceKind,
+        text: &str,
+        repositories: &[String],
+        add: bool,
+    ) -> Result<(String, Vec<String>), ConfigError> {
+        match kind {
+            ExternalServiceKind::GitLab => {
+                sourcegull_codehost_gitlab::config::edit_projects(text, repositories, add)
+            }
+            ExternalServiceKind::GitHub
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => Err(ConfigError::Invalid(vec![ConfigIssue {
+                pointer: String::new(),
+                message: format!(
+                    "Repository selection edits are not supported for {kind} connections."
+                ),
+            }])),
+        }
+    }
+
     /// Whether `kind`'s configuration supports excluding repositories (`exclude`).
     pub fn supports_repo_exclusion(&self, kind: ExternalServiceKind) -> bool {
         match kind {

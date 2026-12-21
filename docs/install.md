@@ -264,6 +264,32 @@ doesn't show (listed under the form) stay as they are.
 }
 ```
 
+### Keeping the GitLab repository list current
+
+To mirror a group automatically, set `projectQuery` to
+`["groups/acme/projects?include_subgroups=true"]`, replacing `acme` with the group ID or
+URL-encoded path. An explicit `projects` list alone selects only the named projects.
+Use [the admin API](configuration.md#managing-gitlab-repositories-through-graphql) to add
+individual projects or exclude exceptions.
+
+On self-managed GitLab, set `"systemHook": true` in the connection JSON and generate a
+webhook secret on the connection page. In GitLab's **Admin → System hooks**, add the
+connection's webhook URL and enter the generated secret as the secret token. A project
+webhook registered by `webhooks.autoRegister` cannot discover a new project.
+
+When GitLab reports a project creation, rename, transfer or deletion, Sourcegull requests
+a full listing of the connection. Multiple events can share a listing. An event received
+during a listing can trigger a follow-up. A project that stays in scope keeps its
+Sourcegull ID across renames and transfers. A project that leaves the selection is
+unlinked after a successful full listing. It remains available through any other
+connection that still lists it.
+
+Scheduled listings also run without hooks, including on GitLab.com. The default
+`repoListUpdateInterval` is one minute. After an hour the next scheduled listing is full,
+so it can catch missed events. A listing error prevents removal. If an explicitly selected
+project returns 404, check the token's access and correct or remove stale entries in
+`projects`. Numeric GitLab project IDs keep working across path changes.
+
 ### GitHub App authentication
 
 Instead of `token`, a connection can authenticate as a GitHub App installation (set exactly one
