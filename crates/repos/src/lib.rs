@@ -19,6 +19,7 @@ pub mod webhooks;
 pub mod worker;
 pub use feature::ReposFeature;
 
-pub use registry::{ConfigCheck, Registry};
+pub use registry::{ConfigCheck, Registry, SelectionEdit};
+pub use sourcegull_codehost_gitlab::config::{Exclusions, GroupOptions, RepositorySelection};
 pub use sync::{SyncError, Syncer};
 pub use webhooks::{ChangesetHooks, WebhookIngest, WebhookOutcome, WebhookTarget};

@@ -14,8 +14,8 @@
 //! - `pipeline` → [`DomainEvent::ChangesetChecksChanged`] with the pipeline's check state and
 //!   timeline event (keyed `pipeline:<id>`, as a sync keys it), for its `merge_request` or,
 //!   without one, its branch.
-//! - System hooks `project_create|destroy|rename|transfer` → [`DomainEvent::RepoChanged`]
-//!   (targeted re-listing), when the connection enables `systemHook`.
+//! - Project and group lifecycle system hooks → [`DomainEvent::RepoChanged`]
+//!   (full connection listing), when the connection enables `systemHook`.
 //! - System hooks `user_add_to_team`, `user_remove_from_team`, `user_update_for_team`,
 //!   `user_add_to_group`, `user_remove_from_group` → [`DomainEvent::UserPermsChanged`].
 //! - Anything else → [`DomainEvent::Ignored`].
@@ -238,6 +238,16 @@ pub fn parse_event(body: &[u8], system_hooks: bool) -> Result<Vec<DomainEvent>, 
                 number: p.merge_request.map(|m| m.iid),
                 branch,
                 checks: p.object_attributes.as_ref().map(checks_hook),
+            }
+        }
+        "group_create" | "group_destroy" | "group_rename" if system_hooks => {
+            DomainEvent::RepoChanged {
+                external_id: None,
+                change: match kind {
+                    "group_create" => RepoChange::Created,
+                    "group_destroy" => RepoChange::Destroyed,
+                    _ => RepoChange::Renamed,
+                },
             }
         }
         "project_create" | "project_destroy" | "project_rename" | "project_transfer"
@@ -586,6 +596,26 @@ mod tests {
                 event: "project_rename".into()
             }]
         );
+        for (event, change) in [
+            ("group_create", RepoChange::Created),
+            ("group_destroy", RepoChange::Destroyed),
+            ("group_rename", RepoChange::Renamed),
+        ] {
+            let body = json!({"event_name": event, "group_id": 74}).to_string();
+            assert_eq!(
+                parse_event(body.as_bytes(), true).unwrap(),
+                [DomainEvent::RepoChanged {
+                    external_id: None,
+                    change
+                }]
+            );
+            assert_eq!(
+                parse_event(body.as_bytes(), false).unwrap(),
+                [DomainEvent::Ignored {
+                    event: event.into()
+                }]
+            );
+        }
         let member = br#"{"event_name": "user_add_to_group", "user_id": 41, "group_id": 1}"#;
         assert_eq!(
             handler(true).parse(&HeaderMap::new(), member).unwrap(),

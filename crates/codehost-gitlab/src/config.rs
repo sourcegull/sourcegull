@@ -15,7 +15,10 @@ use url::Url;
 pub use sourcegull_config::secrets::REDACTED;
 
 mod selection;
-pub use selection::edit_projects;
+pub use selection::{
+    Exclusions, GroupOptions, GroupSelection, RepositorySelection, edit_exclusions, edit_groups,
+    edit_projects, repository_selection,
+};
 
 /// Default `projectQuery`: list nothing beyond the explicit `projects`.
 pub const DEFAULT_PROJECT_QUERY: &str = "none";
@@ -117,8 +120,8 @@ pub struct GitLabConnection {
     #[serde(rename = "webhooks.autoRegister", default)]
     pub webhooks_auto_register: bool,
 
-    /// Accept GitLab system hook events (self-managed GitLab only): project create, destroy,
-    /// rename and transfer trigger a sync of this connection.
+    /// Accept GitLab system hook events (self-managed GitLab only): project and group
+    /// creation, deletion and rename, and project transfers trigger a full sync.
     #[serde(default)]
     pub system_hook: bool,
 }

@@ -111,7 +111,7 @@ def exercise(db, stack):
 
     anchor = project("anchor")
     secret = uuid.uuid4().hex
-    config = {"url": GITLAB, "token": TOKEN, "projectQuery": [f"groups/{gid}/projects?include_subgroups=true"],
+    config = {"url": GITLAB, "token": TOKEN,
               "systemHook": True, "webhooks": [{"secret": secret}]}
     service = graphql("""mutation($input: AddExternalServiceInput!) {
         addExternalService(input: $input) { id webhookURL }
@@ -137,7 +137,24 @@ def exercise(db, stack):
         result = graphql(query, input={"externalService": conn, "repositories": projects})["edit"]
         assert result["changed"] == changed, result
 
-    wait("baseline indexed", lambda: prefix + "anchor" in repos(True))
+    def select(operation, input_type, **fields):
+        query = f"""mutation($input: {input_type}!) {{
+            edit: {operation}(input: $input) {{ changed warnings }}
+        }}"""
+        for changed in (True, False):
+            result = graphql(query, input={"externalService": conn, **fields})["edit"]
+            assert result["changed"] == changed, result
+
+    select("addGroupsToExternalService", "ExternalServiceGroupsInput", groups=[group["full_path"]])
+    wait("nested group indexed by path", lambda: prefix + "anchor" in repos(True))
+    select("removeGroupsFromExternalService", "RemoveExternalServiceGroupsInput", groups=[group["full_path"]])
+    wait("remove last group", lambda: not repos())
+    select("addGroupsToExternalService", "ExternalServiceGroupsInput", groups=[str(gid)])
+    wait("group indexed by ID", lambda: prefix + "anchor" in repos(True))
+    select("addExclusionsToExternalService", "ExternalServiceExclusionsInput", repositories=[str(anchor["id"])])
+    wait("exclude group project", lambda: not repos())
+    select("removeExclusionsFromExternalService", "ExternalServiceExclusionsInput", repositories=[str(anchor["id"])])
+    wait("restore group project", lambda: prefix + "anchor" in repos(True))
     with ExitStack() as hooks:
         hook = gitlab("POST", "hooks", {"url": service["webhookURL"], "token": secret, "push_events": False})
         hooks.callback(gitlab, "DELETE", f"hooks/{hook['id']}")
@@ -148,6 +165,8 @@ def exercise(db, stack):
         wait("rename preserves identity", lambda: repos().get(prefix + "renamed") == rid)
         gitlab("PUT", resource + "/transfer", {"namespace": sub["id"]})
         wait("transfer preserves identity", lambda: repos().get(prefix + "sub/renamed") == rid)
+        gitlab("PUT", f"groups/{sub['id']}", {"path": "moved"})
+        wait("group rename preserves project identity", lambda: repos().get(prefix + "moved/renamed") == rid)
         delete(resource, "path_with_namespace")
         wait("destroy", lambda: set(repos()) == {prefix + "anchor"} and job()["reposDeleted"] == 1)
 
@@ -169,11 +188,22 @@ def exercise(db, stack):
     wait("recover after removing stale selection", lambda: job()["state"] == "COMPLETED" and job()["fullSync"])
 
     # No system hook. Age the successful listing to exercise hourly reconciliation.
-    project("missed")
+    missed = project("missed")
     subprocess.run(["psql", db, "-v", "ON_ERROR_STOP=1", "-c",
                     "UPDATE external_services SET last_full_sync_at=now()-interval '2 hours', next_sync_at=now()"],
                    check=True)
     wait("missed event", lambda: prefix + "missed" in repos(True) and job()["reason"] == "scheduled" and job()["fullSync"])
+
+    gitlab("POST", f"projects/{missed['id']}/archive")
+    gitlab("POST", "projects", {"namespace_id": sub["id"], "name": "nested", "initialize_with_readme": True})
+    group_edit = ("addGroupsToExternalService", "ExternalServiceGroupsInput")
+    select(*group_edit, groups=[str(gid)], includeSubgroups=False, includeArchived=False)
+    wait("skip archived and subgroup projects", lambda: set(repos()) == {prefix + "anchor"})
+    select(*group_edit, groups=[str(gid)], includeSubgroups=True)
+    wait("include subgroups and keep archive filter",
+         lambda: set(repos()) == {prefix + "anchor", prefix + "moved/nested"})
+    select(*group_edit, groups=[str(gid)], includeArchived=True)
+    wait("restore archived projects", lambda: prefix + "missed" in repos())
 
 
 def main():

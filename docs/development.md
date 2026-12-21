@@ -129,7 +129,8 @@ it. They do nothing unless `SOURCEGULL_TEST_GITLAB_URL` is set. These are fixed 
 credentials; never expose this GitLab outside your machine.
 
 After seeding, run `scripts/dev gitlab repositories` to test the admin API, indexing,
-project creation, rename, transfer, deletion and recovery after a missed system hook.
+group selection and exclusions, subgroup renames, project creation, rename, transfer,
+deletion and recovery after a missed system hook.
 It starts a temporary Sourcegull instance, creates a subgroup under `acme` and registers
 a system hook. It removes the hook, subgroup and test database on exit. Run this
 separately from `scripts/dev gitlab test`, which expects the original seeded projects.
