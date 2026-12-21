@@ -224,6 +224,7 @@ use that only on throwaway installs.
 | 0.2.18 | Sourcegull 0.14.0 |
 | 0.2.19 | Sourcegull 0.14.1 |
 | 0.2.20 | Sourcegull 0.15.0 |
+| 0.2.21 | Sourcegull 0.16.0 |
 
 Chart 0.2.10 changes the bundled database's image from the Debian to the Alpine build of the same
 PostgreSQL version; it starts on the existing data directory as it is. The two C libraries
