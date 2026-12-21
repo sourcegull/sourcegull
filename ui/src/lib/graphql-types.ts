@@ -299,6 +299,7 @@ export type DeleteCodeownersFilesInput = {
 export type DeliveryChannel =
   | 'WEBHOOK'
   | 'SLACK_WEBHOOK'
+  | 'APPRISE'
   | 'MATTERMOST_WEBHOOK'
   | 'TELEGRAM';
 
@@ -442,8 +443,17 @@ export type MonitorActionInput = {
   email?: MonitorEmailInput | null | undefined;
   webhook?: MonitorWebhookInput | null | undefined;
   slackWebhook?: MonitorSlackWebhookInput | null | undefined;
+  apprise?: MonitorAppriseInput | null | undefined;
   mattermostWebhook?: MonitorMattermostWebhookInput | null | undefined;
   telegram?: MonitorTelegramInput | null | undefined;
+};
+
+/** The input required to create an Apprise action. */
+export type MonitorAppriseInput = {
+  enabled: boolean;
+  includeResults: boolean;
+  /** On an update of a stored action, empty or the masked URL keeps the stored one. */
+  url: string;
 };
 
 /** The input required to edit an action: exactly one field set. */
@@ -451,8 +461,14 @@ export type MonitorEditActionInput = {
   email?: MonitorEditEmailInput | null | undefined;
   webhook?: MonitorEditWebhookInput | null | undefined;
   slackWebhook?: MonitorEditSlackWebhookInput | null | undefined;
+  apprise?: MonitorEditAppriseInput | null | undefined;
   mattermostWebhook?: MonitorEditMattermostWebhookInput | null | undefined;
   telegram?: MonitorEditTelegramInput | null | undefined;
+};
+
+export type MonitorEditAppriseInput = {
+  id?: string | number | null | undefined;
+  update: MonitorAppriseInput;
 };
 
 /** The input required to edit an email action (no `id` creates one). */
@@ -2648,6 +2664,7 @@ export type CodeMonitorQuery = { node:
               > } }
           | { __typename: 'MonitorWebhook', id: string, enabled: boolean, includeResults: boolean, url: string }
           | { __typename: 'MonitorSlackWebhook', id: string, enabled: boolean, includeResults: boolean, url: string }
+          | { __typename: 'MonitorApprise', id: string, enabled: boolean, includeResults: boolean, url: string }
           | { __typename: 'MonitorMattermostWebhook', id: string, enabled: boolean, includeResults: boolean, url: string }
           | { __typename: 'MonitorTelegram', id: string, enabled: boolean, includeResults: boolean, botToken: string, chatId: string }
         > } }
@@ -2682,6 +2699,7 @@ export type CodeMonitorEventsQuery = { node:
                 | { __typename: 'MonitorEmail', id: string, events: { nodes: Array<{ id: string, status: EventStatus, message: string | null, timestamp: string }> } }
                 | { __typename: 'MonitorWebhook', id: string, events: { nodes: Array<{ id: string, status: EventStatus, message: string | null, timestamp: string }> } }
                 | { __typename: 'MonitorSlackWebhook', id: string, events: { nodes: Array<{ id: string, status: EventStatus, message: string | null, timestamp: string }> } }
+                | { __typename: 'MonitorApprise', id: string, events: { nodes: Array<{ id: string, status: EventStatus, message: string | null, timestamp: string }> } }
                 | { __typename: 'MonitorMattermostWebhook', id: string, events: { nodes: Array<{ id: string, status: EventStatus, message: string | null, timestamp: string }> } }
                 | { __typename: 'MonitorTelegram', id: string, events: { nodes: Array<{ id: string, status: EventStatus, message: string | null, timestamp: string }> } }
               > } }> } } }
@@ -2694,6 +2712,16 @@ export type ResetCodeMonitorTriggerMutationVariables = Exact<{
 
 
 export type ResetCodeMonitorTriggerMutation = { resetTriggerQueryTimestamps: { alwaysNil: string | null } };
+
+export type TestCodeMonitorAppriseMutationVariables = Exact<{
+  namespace: string | number;
+  description: string;
+  apprise: MonitorAppriseInput;
+  action?: string | number | null | undefined;
+}>;
+
+
+export type TestCodeMonitorAppriseMutation = { triggerTestAppriseAction: { alwaysNil: string | null } };
 
 export type TestCodeMonitorEmailMutationVariables = Exact<{
   namespace: string | number;
@@ -2780,6 +2808,7 @@ export type UserMonitorsQuery = { node:
                   > } }
               | { __typename: 'MonitorWebhook', id: string, enabled: boolean, includeResults: boolean, url: string }
               | { __typename: 'MonitorSlackWebhook', id: string, enabled: boolean, includeResults: boolean, url: string }
+              | { __typename: 'MonitorApprise', id: string, enabled: boolean, includeResults: boolean, url: string }
               | { __typename: 'MonitorMattermostWebhook', id: string, enabled: boolean, includeResults: boolean, url: string }
               | { __typename: 'MonitorTelegram', id: string, enabled: boolean, includeResults: boolean, botToken: string, chatId: string }
             > } }> } }

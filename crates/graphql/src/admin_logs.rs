@@ -213,7 +213,7 @@ const QUEUES: &[(&str, &str)] = &[
     ),
     (
         "outbound_webhook_jobs",
-        "Outbound webhook deliveries, and watch webhook, Slack, Mattermost and Telegram messages.",
+        "Outbound webhook deliveries, and watch webhook, Slack, Apprise, Mattermost and Telegram messages.",
     ),
     ("cm_trigger_jobs", "Watch searches over pushed commits."),
     (

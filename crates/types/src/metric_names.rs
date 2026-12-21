@@ -85,7 +85,7 @@ pub const INSIGHTS_COUNT_CALLS_TOTAL: &str = "sourcegull_insights_count_calls_to
 
 // monitors
 /// Counter of deliveries, by `kind` (`email`, `webhook`, `slack_webhook`,
-/// `mattermost_webhook`, `telegram`) and `outcome`.
+/// `apprise`, `mattermost_webhook`, `telegram`) and `outcome`.
 pub const CODE_MONITOR_DELIVERIES_TOTAL: &str = "sourcegull_code_monitor_deliveries_total";
 /// Counter of trigger jobs queued, by `trigger` (`event`, `sweep`).
 pub const CODE_MONITOR_TRIGGERS_TOTAL: &str = "sourcegull_code_monitor_triggers_total";

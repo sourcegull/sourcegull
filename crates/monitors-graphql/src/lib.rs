@@ -50,6 +50,7 @@ pub const TRIGGER_EVENT_KIND: &str = "CodeMonitorTriggerEvent";
 pub const EMAIL_KIND: &str = "CodeMonitorActionEmail";
 pub const WEBHOOK_KIND: &str = "CodeMonitorActionWebhook";
 pub const SLACK_WEBHOOK_KIND: &str = "CodeMonitorActionSlackWebhook";
+pub const APPRISE_KIND: &str = "CodeMonitorActionApprise";
 pub const MATTERMOST_WEBHOOK_KIND: &str = "CodeMonitorActionMattermostWebhook";
 pub const TELEGRAM_KIND: &str = "CodeMonitorActionTelegram";
 /// Node kind of action event IDs.
@@ -71,6 +72,7 @@ fn action_kind_name(kind: ActionKind) -> &'static str {
         ActionKind::Email => EMAIL_KIND,
         ActionKind::Webhook => WEBHOOK_KIND,
         ActionKind::SlackWebhook => SLACK_WEBHOOK_KIND,
+        ActionKind::Apprise => APPRISE_KIND,
         ActionKind::MattermostWebhook => MATTERMOST_WEBHOOK_KIND,
         ActionKind::Telegram => TELEGRAM_KIND,
     }
@@ -432,6 +434,7 @@ pub enum MonitorAction {
     MonitorEmail(MonitorEmailNode),
     MonitorWebhook(MonitorWebhookNode),
     MonitorSlackWebhook(MonitorSlackWebhookNode),
+    MonitorApprise(MonitorAppriseNode),
     MonitorMattermostWebhook(MonitorMattermostWebhookNode),
     MonitorTelegram(MonitorTelegramNode),
 }
@@ -448,6 +451,7 @@ impl MonitorAction {
             ActionKind::SlackWebhook => {
                 MonitorAction::MonitorSlackWebhook(MonitorSlackWebhookNode(node))
             }
+            ActionKind::Apprise => MonitorAction::MonitorApprise(MonitorAppriseNode(node)),
             ActionKind::MattermostWebhook => {
                 MonitorAction::MonitorMattermostWebhook(MonitorMattermostWebhookNode(node))
             }
@@ -613,6 +617,39 @@ impl MonitorSlackWebhookNode {
     }
 
     /// The incoming webhook URL (Slack, Rocket.Chat), masked as `MonitorWebhook.url`.
+    async fn url(&self) -> String {
+        mask_url(&self.0.action.spec.url)
+    }
+
+    async fn events(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(default = 50)] first: i32,
+        after: Option<String>,
+    ) -> Result<MonitorActionEventConnection> {
+        self.0.events(ctx, first, after).await
+    }
+}
+
+/// Apprise is one of the supported actions of watches.
+pub struct MonitorAppriseNode(ActionNode);
+
+#[Object(name = "MonitorApprise")]
+impl MonitorAppriseNode {
+    async fn id(&self) -> ID {
+        self.0.id()
+    }
+
+    async fn enabled(&self) -> bool {
+        self.0.action.spec.enabled
+    }
+
+    /// Whether to include the results in the Apprise message.
+    async fn include_results(&self) -> bool {
+        self.0.action.spec.include_results
+    }
+
+    /// The Apprise API notification URL, masked as `MonitorWebhook.url`.
     async fn url(&self) -> String {
         mask_url(&self.0.action.spec.url)
     }
@@ -919,6 +956,15 @@ pub struct MonitorSlackWebhookInput {
     pub url: String,
 }
 
+/// The input required to create an Apprise action.
+#[derive(InputObject, Clone)]
+pub struct MonitorAppriseInput {
+    pub enabled: bool,
+    pub include_results: bool,
+    /// On an update of a stored action, empty or the masked URL keeps the stored one.
+    pub url: String,
+}
+
 /// The input required to create a Mattermost webhook action.
 #[derive(InputObject, Clone)]
 pub struct MonitorMattermostWebhookInput {
@@ -947,6 +993,7 @@ pub struct MonitorActionInput {
     pub email: Option<MonitorEmailInput>,
     pub webhook: Option<MonitorWebhookInput>,
     pub slack_webhook: Option<MonitorSlackWebhookInput>,
+    pub apprise: Option<MonitorAppriseInput>,
     pub mattermost_webhook: Option<MonitorMattermostWebhookInput>,
     pub telegram: Option<MonitorTelegramInput>,
 }
@@ -971,6 +1018,12 @@ pub struct MonitorEditSlackWebhookInput {
 }
 
 #[derive(InputObject)]
+pub struct MonitorEditAppriseInput {
+    pub id: Option<ID>,
+    pub update: MonitorAppriseInput,
+}
+
+#[derive(InputObject)]
 pub struct MonitorEditMattermostWebhookInput {
     pub id: Option<ID>,
     pub update: MonitorMattermostWebhookInput,
@@ -988,6 +1041,7 @@ pub struct MonitorEditActionInput {
     pub email: Option<MonitorEditEmailInput>,
     pub webhook: Option<MonitorEditWebhookInput>,
     pub slack_webhook: Option<MonitorEditSlackWebhookInput>,
+    pub apprise: Option<MonitorEditAppriseInput>,
     pub mattermost_webhook: Option<MonitorEditMattermostWebhookInput>,
     pub telegram: Option<MonitorEditTelegramInput>,
 }
@@ -1151,7 +1205,7 @@ fn one_of(n: usize, problems: &mut Vec<String>) {
     if n != 1 {
         problems.push(
             "Each action must set exactly one of `email`, `webhook`, `slackWebhook`, \
-             `mattermostWebhook` and `telegram`."
+             `apprise`, `mattermostWebhook` and `telegram`."
                 .to_owned(),
         );
     }
@@ -1167,6 +1221,7 @@ async fn action_spec(
     let set = usize::from(a.email.is_some())
         + usize::from(a.webhook.is_some())
         + usize::from(a.slack_webhook.is_some())
+        + usize::from(a.apprise.is_some())
         + usize::from(a.mattermost_webhook.is_some())
         + usize::from(a.telegram.is_some());
     one_of(set, problems);
@@ -1183,6 +1238,14 @@ async fn action_spec(
     } else if let Some(w) = &a.slack_webhook {
         Some(webhook_spec(
             ActionKind::SlackWebhook,
+            w.enabled,
+            w.include_results,
+            &w.url,
+            problems,
+        ))
+    } else if let Some(w) = &a.apprise {
+        Some(webhook_spec(
+            ActionKind::Apprise,
             w.enabled,
             w.include_results,
             &w.url,
@@ -1214,6 +1277,7 @@ async fn action_edit(
     let set = usize::from(a.email.is_some())
         + usize::from(a.webhook.is_some())
         + usize::from(a.slack_webhook.is_some())
+        + usize::from(a.apprise.is_some())
         + usize::from(a.mattermost_webhook.is_some())
         + usize::from(a.telegram.is_some());
     one_of(set, problems);
@@ -1223,6 +1287,8 @@ async fn action_edit(
         (ActionKind::Webhook, &w.id)
     } else if let Some(w) = &a.slack_webhook {
         (ActionKind::SlackWebhook, &w.id)
+    } else if let Some(w) = &a.apprise {
+        (ActionKind::Apprise, &w.id)
     } else if let Some(w) = &a.mattermost_webhook {
         (ActionKind::MattermostWebhook, &w.id)
     } else if let Some(t) = &a.telegram {
@@ -1246,6 +1312,8 @@ async fn action_edit(
     } else if let Some(u) = a.webhook.as_ref().map(|w| &w.update) {
         webhook(u.enabled, u.include_results, &u.url, problems)
     } else if let Some(u) = a.slack_webhook.as_ref().map(|w| &w.update) {
+        webhook(u.enabled, u.include_results, &u.url, problems)
+    } else if let Some(u) = a.apprise.as_ref().map(|w| &w.update) {
         webhook(u.enabled, u.include_results, &u.url, problems)
     } else if let Some(u) = a.mattermost_webhook.as_ref().map(|w| &w.update) {
         webhook(u.enabled, u.include_results, &u.url, problems)
@@ -1602,6 +1670,32 @@ impl CodeMonitorsMutation {
             true,
             slack_webhook.include_results,
             &keep_secret(&slack_webhook.url, kind, old.as_ref()),
+            &mut problems,
+        );
+        finish(problems)?;
+        send_test(ctx, &description, &spec).await
+    }
+
+    /// Sends a test message for a watch's Apprise action.
+    /// With `action`, a stored action's ID, an empty or masked secret uses the stored one.
+    async fn trigger_test_apprise_action(
+        &self,
+        ctx: &Context<'_>,
+        namespace: ID,
+        description: String,
+        apprise: MonitorAppriseInput,
+        action: Option<ID>,
+    ) -> Result<EmptyResponse> {
+        let actor = require_viewer(ctx)?;
+        require_can_own(ctx, actor, parse_namespace_id(&namespace)?).await?;
+        let kind = ActionKind::Apprise;
+        let old = tested_action(ctx, actor, kind, action.as_ref()).await?;
+        let mut problems = Vec::new();
+        let spec = webhook_spec(
+            kind,
+            true,
+            apprise.include_results,
+            &keep_secret(&apprise.url, kind, old.as_ref()),
             &mut problems,
         );
         finish(problems)?;

@@ -2387,7 +2387,7 @@
         },
         "cm_actions_kind_check": {
           "kind": "check",
-          "definition": "CHECK ((kind = ANY (ARRAY['email'::text, 'webhook'::text, 'slack_webhook'::text, 'mattermost_webhook'::text, 'telegram'::text])))"
+          "definition": "CHECK ((kind = ANY (ARRAY['email'::text, 'webhook'::text, 'slack_webhook'::text, 'apprise'::text, 'mattermost_webhook'::text, 'telegram'::text])))"
         },
         "cm_actions_monitor_id_fkey": {
           "kind": "foreign key",

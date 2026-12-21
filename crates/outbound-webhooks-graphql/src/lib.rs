@@ -398,6 +398,7 @@ impl OutboundWebhookLogNode {
 pub enum DeliveryChannel {
     Webhook,
     SlackWebhook,
+    Apprise,
     MattermostWebhook,
     Telegram,
 }
@@ -407,6 +408,7 @@ impl From<Channel> for DeliveryChannel {
         match c {
             Channel::Webhook => DeliveryChannel::Webhook,
             Channel::SlackWebhook => DeliveryChannel::SlackWebhook,
+            Channel::Apprise => DeliveryChannel::Apprise,
             Channel::MattermostWebhook => DeliveryChannel::MattermostWebhook,
             Channel::Telegram => DeliveryChannel::Telegram,
         }
@@ -601,7 +603,7 @@ impl OutboundWebhooksQuery {
         })
     }
 
-    /// The delivery attempts of watch actions that post to a URL (webhook, Slack, Mattermost,
+    /// The delivery attempts of watch actions that post to a URL (webhook, Slack, Apprise, Mattermost,
     /// Telegram), newest first; only failed ones with `onlyErrors` (site admins only).
     async fn channel_delivery_logs(
         &self,

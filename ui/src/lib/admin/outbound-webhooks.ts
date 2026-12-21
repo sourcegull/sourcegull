@@ -77,6 +77,7 @@ export type ChannelDeliveryLog = ChannelDeliveryLogsQuery['channelDeliveryLogs']
 const CHANNEL_NAMES: Record<DeliveryChannel, string> = {
 	WEBHOOK: 'Webhook',
 	SLACK_WEBHOOK: 'Slack',
+	APPRISE: 'Apprise',
 	MATTERMOST_WEBHOOK: 'Mattermost',
 	TELEGRAM: 'Telegram'
 };

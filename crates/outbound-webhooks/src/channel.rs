@@ -6,6 +6,7 @@
 //!   id of the job the message belongs to, the same for every attempt) and, when the message
 //!   has a secret,
 //!   [`SIGNATURE_HEADER`] as for registered webhooks;
+//! - [`Channel::Apprise`]: `POST` of the JSON body to a saved configuration's notification URL;
 //! - [`Channel::SlackWebhook`] and [`Channel::MattermostWebhook`]: `POST` of the JSON body to
 //!   the incoming webhook URL;
 //! - [`Channel::Telegram`]: the Bot API's `sendMessage` ([`TELEGRAM_API`]) with the target as
@@ -39,15 +40,17 @@ pub const TELEGRAM_API: &str = "https://api.telegram.org";
 pub enum Channel {
     Webhook,
     SlackWebhook,
+    Apprise,
     MattermostWebhook,
     Telegram,
 }
 
 impl Channel {
     /// Every channel.
-    pub const ALL: [Channel; 4] = [
+    pub const ALL: [Channel; 5] = [
         Channel::Webhook,
         Channel::SlackWebhook,
+        Channel::Apprise,
         Channel::MattermostWebhook,
         Channel::Telegram,
     ];
@@ -62,6 +65,7 @@ impl Channel {
         match self {
             Channel::Webhook => "webhook",
             Channel::SlackWebhook => "slack_webhook",
+            Channel::Apprise => "apprise",
             Channel::MattermostWebhook => "mattermost_webhook",
             Channel::Telegram => "telegram",
         }

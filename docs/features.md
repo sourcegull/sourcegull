@@ -71,7 +71,7 @@ you when new commits match, for example `type:diff repo:acme/ -file:test select:
   matches are reported shortly after a push and old history is not searched again.
 - Actions: **email** (with an optional extra header such as `Approved:` for moderated lists),
   a **webhook** (JSON payload), a **Slack-compatible webhook**, a **Mattermost** incoming
-  webhook (Markdown) and a **Telegram** bot message to a chat (a numeric chat ID or a public
+  webhook (Markdown), an **Apprise** notification and a **Telegram** bot message to a chat (a numeric chat ID or a public
   channel's `@username`; add the bot to the chat first). Webhook URLs, bot tokens and email
   headers are encrypted at rest and write-only: the API and the edit form show only the host
   (for a header, the field name) and the last characters, and leaving the field empty keeps
@@ -82,7 +82,7 @@ you when new commits match, for example `type:diff repo:acme/ -file:test select:
   disabled it; the watch's page names that member. Deactivated users get no watch emails.
 - An email to an organization gives each member only the results in repositories they can read,
   and none when none are left; the email says that results are limited this way. Webhook,
-  Slack, Mattermost and Telegram messages carry the results of the member the watch runs as.
+  Slack, Apprise, Mattermost and Telegram messages carry the results of the member the watch runs as.
   The watch's log shows each viewer only the repositories and result counts they can read.
 - **Unfiltered results.** A site admin can make a watch send every email recipient all of its
   results, found with the admin's access, after a red warning; `watches.allowUnfilteredResults`
@@ -91,8 +91,14 @@ you when new commits match, for example `type:diff repo:acme/ -file:test select:
   emails carry a warning. It is turned off when someone else saves, enables or disables the
   watch, and is ignored while the member it runs as may no longer turn it on.
 
+For **Apprise**, configure destinations in [Apprise API](https://github.com/caronc/apprise-api),
+then choose **Add Apprise** and enter the full URL of the saved configuration, for example
+`https://apprise.example.com/notify/my-key`. Use **Send test** to check delivery. Sourcegull
+posts a plain-text title and body with the query, links and optional results. A private
+Apprise host must be listed in `webhooks.outbound.allowedHosts`.
+
 Email needs `email.address` and `email.smtp` in the site configuration; a failed email is
-retried up to five times, backing off from 30 seconds. Webhook, Slack, Mattermost and Telegram
+retried up to five times, backing off from 30 seconds. Webhook, Slack, Apprise, Mattermost and Telegram
 actions are delivered as [outbound webhooks](#outbound-webhooks): each notification is
 rendered when the watch finds results and queued on the outbound webhook queue (the
 `outbound_webhook_jobs` background job queue), and the outbound webhook workers send it through
@@ -204,7 +210,7 @@ token: the API, the edit form and the delivery log show only its origin and last
 and saving with the URL field empty keeps the stored URL. Deliveries to private, loopback, link-local and other
 non-public addresses are refused unless the host is listed in
 `webhooks.outbound.allowedHosts`. Logs are kept for `webhooks.outbound.logRetention`.
-The same page lists every delivery attempt of watch actions (webhook, Slack, Mattermost,
+The same page lists every delivery attempt of watch actions (webhook, Slack, Apprise, Mattermost,
 Telegram) under **Watch deliveries**, with the watch, channel, status and error, and only the
 destination's host (none for Telegram), since the URL may hold a token; **Only failed** narrows it.
 

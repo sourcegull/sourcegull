@@ -160,8 +160,8 @@
 		<label class="checkbox"><input type="checkbox" bind:checked={onlyErrors} /> Only failed</label>
 	</div>
 	<p class="muted small">
-		Attempts of watch actions that post to a webhook, Slack, Mattermost or Telegram. Only the host of each destination
-		is shown.
+		Attempts of watch actions that post to a webhook, Slack, Apprise, Mattermost or Telegram. Only the host of each
+		destination is shown.
 	</p>
 	{#if deliveryError}<div class="alert alert-danger" role="alert">{deliveryError}</div>{/if}
 	<div class="table-scroll">

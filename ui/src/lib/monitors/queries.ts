@@ -24,7 +24,7 @@ export interface MonitorEmailAction {
 }
 
 export interface MonitorWebhookAction {
-	__typename: 'MonitorWebhook' | 'MonitorSlackWebhook' | 'MonitorMattermostWebhook';
+	__typename: 'MonitorWebhook' | 'MonitorSlackWebhook' | 'MonitorApprise' | 'MonitorMattermostWebhook';
 	id: string;
 	enabled: boolean;
 	includeResults: boolean;
@@ -67,6 +67,7 @@ const ACTION_FIELDS = `
 				}
 				... on MonitorWebhook { id enabled includeResults url }
 				... on MonitorSlackWebhook { id enabled includeResults url }
+				... on MonitorApprise { id enabled includeResults url }
 				... on MonitorMattermostWebhook { id enabled includeResults url }
 				... on MonitorTelegram { id enabled includeResults botToken chatId }`;
 
@@ -129,6 +130,7 @@ export const MONITOR_EVENTS = `query CodeMonitorEvents($id: ID!, $first: Int!, $
 									... on MonitorEmail { id events { nodes { id status message timestamp } } }
 									... on MonitorWebhook { id events { nodes { id status message timestamp } } }
 									... on MonitorSlackWebhook { id events { nodes { id status message timestamp } } }
+									... on MonitorApprise { id events { nodes { id status message timestamp } } }
 									... on MonitorMattermostWebhook { id events { nodes { id status message timestamp } } }
 									... on MonitorTelegram { id events { nodes { id status message timestamp } } }
 								}
@@ -214,6 +216,10 @@ export const TEST_SLACK_WEBHOOK = `mutation TestCodeMonitorSlackWebhook($namespa
 	triggerTestSlackWebhookAction(namespace: $namespace, description: $description, slackWebhook: $slackWebhook, action: $action) { alwaysNil }
 }`;
 
+export const TEST_APPRISE = `mutation TestCodeMonitorApprise($namespace: ID!, $description: String!, $apprise: MonitorAppriseInput!, $action: ID) {
+	triggerTestAppriseAction(namespace: $namespace, description: $description, apprise: $apprise, action: $action) { alwaysNil }
+}`;
+
 export const TEST_MATTERMOST_WEBHOOK = `mutation TestCodeMonitorMattermostWebhook($namespace: ID!, $description: String!, $mattermostWebhook: MonitorMattermostWebhookInput!, $action: ID) {
 	triggerTestMattermostWebhookAction(namespace: $namespace, description: $description, mattermostWebhook: $mattermostWebhook, action: $action) { alwaysNil }
 }`;
@@ -224,7 +230,7 @@ export const TEST_TELEGRAM = `mutation TestCodeMonitorTelegram($namespace: ID!, 
 
 /** An action being edited in the form. */
 export interface ActionDraft {
-	kind: 'email' | 'webhook' | 'slackWebhook' | 'mattermostWebhook' | 'telegram';
+	kind: 'email' | 'webhook' | 'slackWebhook' | 'apprise' | 'mattermostWebhook' | 'telegram';
 	/** Set for stored actions. */
 	id: string | null;
 	enabled: boolean;
@@ -252,6 +258,7 @@ const KIND_OF: Record<MonitorActionNode['__typename'], ActionDraft['kind']> = {
 	MonitorEmail: 'email',
 	MonitorWebhook: 'webhook',
 	MonitorSlackWebhook: 'slackWebhook',
+	MonitorApprise: 'apprise',
 	MonitorMattermostWebhook: 'mattermostWebhook',
 	MonitorTelegram: 'telegram'
 };
@@ -345,6 +352,8 @@ export function actionLabel(kind: ActionDraft['kind'] | MonitorActionNode['__typ
 			return 'Email';
 		case 'webhook':
 			return 'Webhook';
+		case 'apprise':
+			return 'Apprise';
 		case 'mattermostWebhook':
 			return 'Mattermost webhook';
 		case 'telegram':

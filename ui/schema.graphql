@@ -2479,6 +2479,7 @@ The channel a watch action posts through.
 enum DeliveryChannel {
 	WEBHOOK
 	SLACK_WEBHOOK
+	APPRISE
 	MATTERMOST_WEBHOOK
 	TELEGRAM
 }
@@ -4963,7 +4964,7 @@ type Monitor implements Node {
 """
 Supported actions for watches.
 """
-union MonitorAction = MonitorEmail | MonitorWebhook | MonitorSlackWebhook | MonitorMattermostWebhook | MonitorTelegram
+union MonitorAction = MonitorEmail | MonitorWebhook | MonitorSlackWebhook | MonitorApprise | MonitorMattermostWebhook | MonitorTelegram
 
 """
 A list of actions.
@@ -5009,8 +5010,35 @@ input MonitorActionInput {
 	email: MonitorEmailInput
 	webhook: MonitorWebhookInput
 	slackWebhook: MonitorSlackWebhookInput
+	apprise: MonitorAppriseInput
 	mattermostWebhook: MonitorMattermostWebhookInput
 	telegram: MonitorTelegramInput
+}
+
+type MonitorApprise {
+	id: ID!
+	enabled: Boolean!
+	"""
+	Whether to include the results in the Apprise message.
+	"""
+	includeResults: Boolean!
+	"""
+	The Apprise API notification URL, masked as `MonitorWebhook.url`.
+	"""
+	url: String!
+	events(first: Int! = 50, after: String): MonitorActionEventConnection!
+}
+
+"""
+The input required to create an Apprise action.
+"""
+input MonitorAppriseInput {
+	enabled: Boolean!
+	includeResults: Boolean!
+	"""
+	On an update of a stored action, empty or the masked URL keeps the stored one.
+	"""
+	url: String!
 }
 
 """
@@ -5051,8 +5079,14 @@ input MonitorEditActionInput {
 	email: MonitorEditEmailInput
 	webhook: MonitorEditWebhookInput
 	slackWebhook: MonitorEditSlackWebhookInput
+	apprise: MonitorEditAppriseInput
 	mattermostWebhook: MonitorEditMattermostWebhookInput
 	telegram: MonitorEditTelegramInput
+}
+
+input MonitorEditAppriseInput {
+	id: ID
+	update: MonitorAppriseInput!
 }
 
 """
@@ -5912,6 +5946,11 @@ type MutationRoot {
 	With `action`, a stored action's ID, an empty or masked secret uses the stored one.
 	"""
 	triggerTestSlackWebhookAction(namespace: ID!, description: String!, slackWebhook: MonitorSlackWebhookInput!, action: ID): EmptyResponse!
+	"""
+	Sends a test message for a watch's Apprise action.
+	With `action`, a stored action's ID, an empty or masked secret uses the stored one.
+	"""
+	triggerTestAppriseAction(namespace: ID!, description: String!, apprise: MonitorAppriseInput!, action: ID): EmptyResponse!
 	"""
 	Sends a test message for a watch's Mattermost webhook action.
 	With `action`, a stored action's ID, an empty or masked secret uses the stored one.
@@ -7914,7 +7953,7 @@ type QueryRoot {
 	"""
 	outboundWebhooks(first: Int = 20, after: String, eventTypes: [OutboundWebhookScopedEventTypeInput!]): OutboundWebhookConnection!
 	"""
-	The delivery attempts of watch actions that post to a URL (webhook, Slack, Mattermost,
+	The delivery attempts of watch actions that post to a URL (webhook, Slack, Apprise, Mattermost,
 	Telegram), newest first; only failed ones with `onlyErrors` (site admins only).
 	"""
 	channelDeliveryLogs(first: Int = 50, after: String, onlyErrors: Boolean = false): ChannelDeliveryLogConnection!

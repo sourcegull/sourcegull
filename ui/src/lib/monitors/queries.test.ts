@@ -24,6 +24,21 @@ describe('stored secrets in the watch form', () => {
 		});
 	});
 
+	it('keeps the saved Apprise configuration when toggling results', () => {
+		const draft = actionDraft({
+			__typename: 'MonitorApprise',
+			id: 'A2',
+			enabled: true,
+			includeResults: true,
+			url: 'https://apprise.example.com/…abcd'
+		});
+		expect(draft.masked).toBe('https://apprise.example.com/…abcd');
+		draft.includeResults = false;
+		expect(actionEditInput(draft)).toEqual({
+			apprise: { id: 'A2', update: { enabled: true, includeResults: false, url: '' } }
+		});
+	});
+
 	it('starts the bot token empty', () => {
 		const draft = actionDraft({
 			__typename: 'MonitorTelegram',

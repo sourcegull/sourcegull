@@ -1,6 +1,6 @@
 //! Watches: a `type:commit` or `type:diff` query owned by a user or
 //! an org, evaluated with the owner's permissions on the commits each push adds, and actions
-//! (email, generic webhook, Slack-compatible webhook, Mattermost webhook, Telegram bot) that
+//! (email, generic webhook, Slack-compatible webhook, Apprise, Mattermost webhook, Telegram bot) that
 //! deliver what it finds.
 //!
 //! - [`access`]: who may see and manage watches, and send them email.
@@ -13,7 +13,7 @@
 //! - [`trigger`]: the trigger job worker that searches the ranges as the owner and queues the
 //!   actions.
 //! - [`actions`] and [`render`]: the action job worker with retries, email over SMTP, and the
-//!   email, webhook, Slack, Mattermost and Telegram payloads; the HTTP actions are queued and
+//!   email, webhook, Slack, Apprise, Mattermost and Telegram payloads; the HTTP actions are queued and
 //!   delivered as channel jobs of `sourcegull-outbound-webhooks` (its queue, retries, SSRF guard
 //!   and delivery log).
 //!
