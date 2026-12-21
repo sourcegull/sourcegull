@@ -29,6 +29,13 @@ pub struct ConfigCheck {
     pub warnings: Vec<ConfigIssue>,
 }
 
+/// A batch of edits to one part of a connection's repository selection.
+pub enum SelectionEdit {
+    Repositories(Vec<String>),
+    Groups(Vec<String>, crate::GroupOptions),
+    Exclusions(crate::Exclusions),
+}
+
 /// Builds code host implementations from connection configurations.
 ///
 /// API clients draw from the connection's shared request budget: the limiter of
@@ -338,19 +345,43 @@ impl Registry {
         }
     }
 
-    /// Edits the explicit repository selection and its exclusions. The returned text is
-    /// unchanged when the requested selection is already in effect.
-    pub fn edit_repositories(
+    /// The configured selectors, independent of the last successful sync.
+    pub fn repository_selection(
         &self,
         kind: ExternalServiceKind,
         text: &str,
-        repositories: &[String],
-        add: bool,
-    ) -> Result<(String, Vec<String>), ConfigError> {
+    ) -> Result<Option<crate::RepositorySelection>, ConfigError> {
         match kind {
             ExternalServiceKind::GitLab => {
-                sourcegull_codehost_gitlab::config::edit_projects(text, repositories, add)
+                sourcegull_codehost_gitlab::config::repository_selection(text).map(Some)
             }
+            ExternalServiceKind::GitHub
+            | ExternalServiceKind::Gitea
+            | ExternalServiceKind::Forgejo => Ok(None),
+        }
+    }
+
+    /// The returned text is unchanged when the requested selection is already in effect.
+    pub fn edit_selection(
+        &self,
+        kind: ExternalServiceKind,
+        text: &str,
+        edit: &SelectionEdit,
+        add: bool,
+    ) -> Result<(String, Vec<String>), ConfigError> {
+        use sourcegull_codehost_gitlab::config;
+        match kind {
+            ExternalServiceKind::GitLab => match edit {
+                SelectionEdit::Repositories(repositories) => {
+                    config::edit_projects(text, repositories, add)
+                }
+                SelectionEdit::Groups(groups, options) => {
+                    config::edit_groups(text, groups, add.then_some(*options))
+                }
+                SelectionEdit::Exclusions(exclusions) => {
+                    config::edit_exclusions(text, exclusions, add)
+                }
+            },
             ExternalServiceKind::GitHub
             | ExternalServiceKind::Gitea
             | ExternalServiceKind::Forgejo => Err(ConfigError::Invalid(vec![ConfigIssue {

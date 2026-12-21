@@ -2931,6 +2931,10 @@ type ExternalService implements Node {
 	"""
 	config: String!
 	"""
+	Configured repository selection (site admins only). Null for non-GitLab connections.
+	"""
+	repositorySelection: ExternalServiceRepositorySelection
+	"""
 	The resources file entry that manages the connection (`connections[<key>]`), or
 	`connections` when the file manages every connection; such connections are read-only.
 	"""
@@ -3097,6 +3101,66 @@ type ExternalServiceConnection {
 }
 
 """
+Exclusions apply to both explicit projects and discovery queries.
+"""
+type ExternalServiceExclusions {
+	repositories: [String!]!
+	patterns: [String!]!
+	emptyRepos: Boolean!
+}
+
+"""
+Exclusion criteria to add or remove independently of project discovery.
+"""
+input ExternalServiceExclusionsInput {
+	externalService: ID!
+	"""
+	Project paths or numeric GitLab project IDs as strings.
+	"""
+	repositories: [String!]! = []
+	"""
+	Regular expressions against the full project path.
+	"""
+	patterns: [String!]! = []
+	"""
+	Set to true to add or remove the empty-project exclusion.
+	"""
+	emptyRepos: Boolean! = false
+}
+
+"""
+A configured GitLab group discovery query.
+"""
+type ExternalServiceGroup {
+	"""
+	Full path or numeric GitLab group ID.
+	"""
+	group: String!
+	includeSubgroups: Boolean!
+	includeArchived: Boolean!
+}
+
+"""
+GitLab groups to add or update on one connection.
+"""
+input ExternalServiceGroupsInput {
+	externalService: ID!
+	"""
+	Full paths (including nested groups) or numeric GitLab group IDs as strings.
+	"""
+	groups: [String!]!
+	"""
+	Defaults to true for new groups. Omit to keep existing settings.
+	"""
+	includeSubgroups: Boolean
+	"""
+	New groups include archived projects unless all existing groups skip them.
+	Omit to keep existing settings.
+	"""
+	includeArchived: Boolean
+}
+
+"""
 The kind of a code host connection.
 """
 enum ExternalServiceKind {
@@ -3145,6 +3209,22 @@ type ExternalServiceRepositoriesPayload {
 	Selection or configuration warnings. Check the connection's sync jobs for sync errors.
 	"""
 	warnings: [String!]!
+}
+
+"""
+Configured selectors, including entries that have not synced yet.
+"""
+type ExternalServiceRepositorySelection {
+	"""
+	Explicit project paths or numeric IDs.
+	"""
+	repositories: [String!]!
+	groups: [ExternalServiceGroup!]!
+	exclusions: ExternalServiceExclusions!
+	"""
+	Other active project queries, including membership and custom filters.
+	"""
+	otherQueries: [String!]!
 }
 
 type ExternalServiceSyncError {
@@ -5540,6 +5620,22 @@ type MutationRoot {
 	discovery queries (site admins only). Changes queue a full sync.
 	"""
 	removeRepositoriesFromExternalService(input: ExternalServiceRepositoriesInput!): ExternalServiceRepositoriesPayload!
+	"""
+	Adds GitLab group discovery queries or updates their options (site admins only).
+	"""
+	addGroupsToExternalService(input: ExternalServiceGroupsInput!): ExternalServiceRepositoriesPayload!
+	"""
+	Removes GitLab group queries, keeping all other selectors (site admins only).
+	"""
+	removeGroupsFromExternalService(input: RemoveExternalServiceGroupsInput!): ExternalServiceRepositoriesPayload!
+	"""
+	Adds GitLab project exclusions without removing explicit projects (site admins only).
+	"""
+	addExclusionsToExternalService(input: ExternalServiceExclusionsInput!): ExternalServiceRepositoriesPayload!
+	"""
+	Removes matching GitLab exclusion criteria without adding projects (site admins only).
+	"""
+	removeExclusionsFromExternalService(input: ExternalServiceExclusionsInput!): ExternalServiceRepositoriesPayload!
 	"""
 	Deletes a code host connection; repos no other connection mirrors are removed (site
 	admins only). `async` is accepted for compatibility; deletion is always immediate.
@@ -8277,6 +8373,17 @@ enum RemoteUnavailableReason {
 	The code host token may not download the project's code.
 	"""
 	NO_CODE_ACCESS
+}
+
+"""
+GitLab group discovery queries to remove.
+"""
+input RemoveExternalServiceGroupsInput {
+	externalService: ID!
+	"""
+	Use the same path or numeric ID as the configured group.
+	"""
+	groups: [String!]!
 }
 
 input RemoveInsightViewFromDashboardInput {

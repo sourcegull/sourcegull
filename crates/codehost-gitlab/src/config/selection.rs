@@ -1,4 +1,4 @@
-//! Edits of a GitLab connection's explicit project and exclusion lists.
+//! Edits of a GitLab connection's project, group and exclusion lists.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -152,15 +152,297 @@ pub fn edit_projects(
     ))
 }
 
-/// Replace or remove individual entries in one array and append to the other.
+/// Omitted options preserve an existing group's settings.
+#[derive(Default, Debug, Clone, Copy)]
+pub struct GroupOptions {
+    pub include_subgroups: Option<bool>,
+    pub include_archived: Option<bool>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct GroupSelection {
+    pub group: String,
+    pub include_subgroups: bool,
+    pub include_archived: bool,
+}
+
+#[derive(Default, Debug)]
+pub struct Exclusions {
+    pub repositories: Vec<String>,
+    pub patterns: Vec<String>,
+    pub empty_repos: bool,
+}
+
+#[derive(Default, Debug)]
+pub struct RepositorySelection {
+    pub repositories: Vec<String>,
+    pub groups: Vec<GroupSelection>,
+    pub exclusions: Exclusions,
+    pub other_queries: Vec<String>,
+}
+
+fn group_path(input: &str) -> Result<String, ConfigError> {
+    static PATH: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[\w.][\w.-]*(/[\w.][\w.-]*)*$").expect("group path regex"));
+    let input = input.trim();
+    if input.bytes().all(|b| b.is_ascii_digit()) {
+        if let Ok(id @ 1..) = input.parse::<i64>() {
+            return Ok(id.to_string());
+        }
+    } else if PATH.is_match(input) && !input.split('/').any(|p| matches!(p, "." | "..")) {
+        return Ok(input.to_owned());
+    }
+    Err(ConfigError::Invalid(vec![issue(
+        "/groups",
+        "Expected a GitLab group path or positive numeric ID.",
+    )]))
+}
+
+enum GroupQuery {
+    Standard(GroupSelection),
+    Custom(String),
+}
+
+// Only take ownership of queries whose filters can be represented without loss.
+fn group_query(query: &str) -> Option<GroupQuery> {
+    let (path, params) = query.split_once('?').unwrap_or((query, ""));
+    let segment = path
+        .trim_end_matches('/')
+        .strip_prefix("groups/")?
+        .strip_suffix("/projects")?;
+    if segment.contains(['/', '&', '=', '+']) {
+        return None;
+    }
+    let decoded = url::form_urlencoded::parse(segment.as_bytes()).next()?.0;
+    if decoded.trim() != decoded {
+        return None;
+    }
+    let group = group_path(&decoded).ok()?;
+    let mut options = GroupOptions::default();
+    for (key, value) in url::form_urlencoded::parse(params.as_bytes()) {
+        match (key.as_ref(), value.as_ref()) {
+            ("include_subgroups", "true" | "false") if options.include_subgroups.is_none() => {
+                options.include_subgroups = Some(value == "true")
+            }
+            ("archived", "no" | "false") if options.include_archived.is_none() => {
+                options.include_archived = Some(false)
+            }
+            _ => return Some(GroupQuery::Custom(group)),
+        }
+    }
+    Some(GroupQuery::Standard(GroupSelection {
+        group,
+        include_subgroups: options.include_subgroups.unwrap_or(false),
+        include_archived: options.include_archived.unwrap_or(true),
+    }))
+}
+
+impl GroupSelection {
+    fn query(&self) -> String {
+        let path: String = url::form_urlencoded::byte_serialize(self.group.as_bytes()).collect();
+        let archived = if self.include_archived {
+            ""
+        } else {
+            "&archived=no"
+        };
+        format!(
+            "groups/{path}/projects?include_subgroups={}{archived}",
+            self.include_subgroups
+        )
+    }
+}
+
+/// Read only project discovery settings, without connection credentials.
+pub fn repository_selection(text: &str) -> Result<RepositorySelection, ConfigError> {
+    let config = validate_connection(text)?.config;
+    let mut selection = RepositorySelection::default();
+    for project in config.projects {
+        selection.repositories.push(match project {
+            ProjectRef::Name { name } => name,
+            ProjectRef::Id { id } => id.to_string(),
+        });
+    }
+    for query in config.project_query {
+        if let Some(GroupQuery::Standard(group)) = group_query(&query) {
+            selection.groups.push(group);
+        } else if query != DEFAULT_PROJECT_QUERY {
+            selection.other_queries.push(query);
+        }
+    }
+    let exclusions = &mut selection.exclusions;
+    for ex in config.exclude {
+        exclusions.repositories.extend(ex.name);
+        exclusions
+            .repositories
+            .extend(ex.id.map(|id| id.to_string()));
+        exclusions.patterns.extend(ex.pattern);
+        exclusions.empty_repos |= ex.empty_repos == Some(true);
+    }
+    Ok(selection)
+}
+
+/// Add or update groups, or remove their discovery queries when options are absent.
+pub fn edit_groups(
+    text: &str,
+    groups: &[String],
+    options: Option<GroupOptions>,
+) -> Result<(String, Vec<String>), ConfigError> {
+    let queries = validate_connection(text)?.config.project_query;
+    let mut requested = HashSet::new();
+    let mut ordered = Vec::new();
+    for group in groups {
+        let group = group_path(group)?;
+        if requested.insert(group.to_ascii_lowercase()) {
+            ordered.push(group);
+        }
+    }
+    let mut changes = Vec::new();
+    let mut found = HashSet::new();
+    let mut skip_archived = false;
+    let mut include_archived = false;
+    for (index, query) in queries.iter().enumerate() {
+        let existing = match group_query(query) {
+            Some(GroupQuery::Standard(group)) => group,
+            Some(GroupQuery::Custom(group)) if requested.contains(&group.to_ascii_lowercase()) => {
+                return Err(ConfigError::Invalid(vec![issue(
+                    format!("/projectQuery/{index}"),
+                    "This group has custom filters. Edit its query in the connection configuration.",
+                )]));
+            }
+            _ => continue,
+        };
+        skip_archived |= !existing.include_archived;
+        include_archived |= existing.include_archived;
+        let key = existing.group.to_ascii_lowercase();
+        if !requested.contains(&key) {
+            continue;
+        }
+        found.insert(key);
+        if let Some(opts) = options {
+            let updated = GroupSelection {
+                group: existing.group.clone(),
+                include_subgroups: opts.include_subgroups.unwrap_or(existing.include_subgroups),
+                include_archived: opts.include_archived.unwrap_or(existing.include_archived),
+            };
+            if updated != existing {
+                changes.push((index, Some(json!(updated.query()))));
+            }
+        } else {
+            changes.push((index, None));
+        }
+    }
+    let mut additions = Vec::new();
+    if let Some(opts) = options {
+        for group in ordered {
+            if !found.contains(&group.to_ascii_lowercase()) {
+                additions.push(
+                    GroupSelection {
+                        group,
+                        include_subgroups: opts.include_subgroups.unwrap_or(true),
+                        include_archived: opts
+                            .include_archived
+                            .unwrap_or(!skip_archived || include_archived),
+                    }
+                    .query(),
+                );
+            }
+        }
+    } else if changes.len() == queries.len() && !changes.is_empty() {
+        // projectQuery has a minimum length of one.
+        changes[0].1 = Some(json!(DEFAULT_PROJECT_QUERY));
+    }
+    if additions.is_empty() && changes.is_empty() {
+        return Ok((text.to_owned(), vec![]));
+    }
+    let edited = splice(text, "projectQuery", changes, "projectQuery", &additions)?;
+    Ok((edited, vec![]))
+}
+
+/// Edit individual exclusion criteria without changing explicit projects or queries.
+pub fn edit_exclusions(
+    text: &str,
+    input: &Exclusions,
+    add: bool,
+) -> Result<(String, Vec<String>), ConfigError> {
+    let mut exclusions = validate_connection(text)?.config.exclude;
+    let mut keys = HashSet::new();
+    let mut projects = Vec::new();
+    for item in &input.repositories {
+        let project = ProjectRef::parse(item)?;
+        if keys.insert(project.key()) {
+            projects.push(project);
+        }
+    }
+    let mut patterns: HashSet<_> = input.patterns.iter().map(String::as_str).collect();
+    if add && patterns.contains("") {
+        return Err(ConfigError::Invalid(vec![issue(
+            "/patterns",
+            "Expected a non-empty exclusion pattern.",
+        )]));
+    }
+    let mut empty = input.empty_repos;
+    let mut changes = Vec::new();
+    for (index, ex) in exclusions.iter_mut().enumerate() {
+        if add {
+            if let Some(name) = &ex.name {
+                keys.remove(&name.to_ascii_lowercase());
+            }
+            if let Some(id) = ex.id {
+                keys.remove(&id.to_string());
+            }
+            if let Some(pattern) = &ex.pattern {
+                patterns.remove(pattern.as_str());
+            }
+            empty &= ex.empty_repos != Some(true);
+        } else {
+            let before = ex.clone();
+            ex.name
+                .take_if(|name| keys.contains(&name.to_ascii_lowercase()));
+            ex.id.take_if(|id| keys.contains(&id.to_string()));
+            ex.pattern.take_if(|p| patterns.contains(p.as_str()));
+            if empty {
+                ex.empty_repos.take_if(|v| *v);
+            }
+            if *ex != before {
+                changes.push((index, (*ex != Exclude::default()).then(|| json!(ex))));
+            }
+        }
+    }
+    let mut additions = Vec::new();
+    if add {
+        additions.extend(
+            projects
+                .iter()
+                .filter(|p| keys.contains(&p.key()))
+                .map(|p| json!(p)),
+        );
+        for pattern in &input.patterns {
+            if patterns.remove(pattern.as_str()) {
+                additions.push(json!({"pattern":pattern}));
+            }
+        }
+        if empty {
+            additions.push(json!({"emptyRepos":true}));
+        }
+    }
+    if additions.is_empty() && changes.is_empty() {
+        return Ok((text.to_owned(), vec![]));
+    }
+    Ok((
+        splice(text, "exclude", changes, "exclude", &additions)?,
+        vec![],
+    ))
+}
+
+/// Replace or remove entries in one array and append to the same or another array.
 /// RawValue slices borrow from the stripped document. Its byte offsets also
 /// address the original JSONC, including comments and trailing commas.
-fn splice(
+fn splice<T: serde::Serialize>(
     text: &str,
     subtract: &str,
     changes: Vec<(usize, Option<Value>)>,
     insert: &str,
-    additions: &[ProjectRef],
+    additions: &[T],
 ) -> Result<String, ConfigError> {
     let stripped = strip_jsonc(text)?;
     let fields: HashMap<String, &RawValue> = serde_json::from_str(&stripped)
@@ -228,6 +510,128 @@ mod tests {
         validate_connection(&edited).unwrap();
         assert_eq!(edit_projects(&edited, &projects, add).unwrap().0, edited);
         edited
+    }
+
+    #[test]
+    fn group_edits_round_trip_form_settings_and_preserve_custom_queries() {
+        let text = r#"{
+            "url":"https://gitlab.example.com","token":"t",
+            "projects":[{"id":42}], "exclude":[{"pattern":"^skip/"}],
+            "projectQuery":[
+                "groups/team%2Fapi/projects?include_subgroups=true&archived=no",
+                /* keep π */ "groups/other/projects?with_shared=false",
+                "projects?membership=true",
+            ],
+        }"#;
+        let groups = ["Team/api".into(), "002".into(), "2".into(), "a/b".into()];
+        let defaults = Some(GroupOptions::default());
+        let added = edit_groups(text, &groups, defaults).unwrap().0;
+        assert!(added.contains("/* keep π */"));
+        assert!(added.contains("groups/a%2Fb/projects?include_subgroups=true&archived=no"));
+        assert_eq!(edit_groups(&added, &groups, defaults).unwrap().0, added);
+        let selection = repository_selection(&added).unwrap();
+        assert_eq!(selection.groups.len(), 3);
+        assert!(
+            selection
+                .groups
+                .iter()
+                .all(|g| g.include_subgroups && !g.include_archived)
+        );
+        assert_eq!(
+            selection.other_queries,
+            [
+                "groups/other/projects?with_shared=false",
+                "projects?membership=true"
+            ]
+        );
+        assert!(edit_groups(&added, &["other".into()], defaults).is_err());
+        assert!(edit_groups(&added, &["other".into()], None).is_err());
+        let opts = Some(GroupOptions {
+            include_subgroups: Some(false),
+            include_archived: Some(true),
+        });
+        let changed = edit_groups(&added, &groups[..1], opts).unwrap().0;
+        let selection = repository_selection(&changed).unwrap();
+        assert!(!selection.groups[0].include_subgroups);
+        assert!(selection.groups[0].include_archived);
+        assert!(!selection.groups[1].include_archived);
+        let removed = edit_groups(&changed, &groups, None).unwrap().0;
+        assert_eq!(edit_groups(&removed, &groups, None).unwrap().0, removed);
+        let after = repository_selection(&removed).unwrap();
+        assert!(after.groups.is_empty());
+        assert_eq!(after.other_queries, selection.other_queries);
+        assert_eq!(after.repositories, ["42"]);
+        assert_eq!(after.exclusions.patterns, ["^skip/"]);
+    }
+
+    #[test]
+    fn removing_last_group_keeps_discovery_disabled() {
+        let text = r#"{"url":"https://gitlab.example.com","token":"t"}"#;
+        for bad in [
+            "",
+            "0",
+            "-1",
+            "9223372036854775808",
+            "a//b",
+            "a/..",
+            "./a",
+            "/a",
+            "a?b",
+            "a%2Fb",
+            "https://host/a",
+        ] {
+            assert!(
+                edit_groups(
+                    text,
+                    &["good".into(), bad.into()],
+                    Some(GroupOptions::default())
+                )
+                .is_err(),
+                "{bad}"
+            );
+        }
+        let groups = ["acme".into(), "42".into()];
+        let added = edit_groups(text, &groups, Some(GroupOptions::default()))
+            .unwrap()
+            .0;
+        assert!(added.contains("groups/acme/projects?include_subgroups=true"));
+        let removed = edit_groups(&added, &groups, None).unwrap().0;
+        assert_eq!(
+            validate_connection(&removed).unwrap().config.project_query,
+            ["none"]
+        );
+        let direct = added.replace("?include_subgroups=true", "");
+        assert!(!repository_selection(&direct).unwrap().groups[0].include_subgroups);
+        assert_eq!(edit_groups(&direct, &groups, None).unwrap().0, removed);
+    }
+
+    #[test]
+    fn exclusions_are_independent_even_inside_compound_entries() {
+        let text = r#"{"url":"https://gitlab.example.com","token":"t",
+            "projects":[{"id":1}],
+            "exclude":[{"id":1,"name":"web/api","pattern":"^skip/","emptyRepos":true},]}"#;
+        let criteria = Exclusions {
+            repositories: vec!["WEB/API".into(), "2".into(), "2".into()],
+            patterns: vec!["^docs/".into(), "^docs/".into()],
+            empty_repos: true,
+        };
+        let added = edit_exclusions(text, &criteria, true).unwrap().0;
+        assert_eq!(edit_exclusions(&added, &criteria, true).unwrap().0, added);
+        assert_eq!(
+            parse_jsonc(&added).unwrap()["exclude"]
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
+        let removed = edit_exclusions(&added, &criteria, false).unwrap().0;
+        assert_eq!(
+            edit_exclusions(&removed, &criteria, false).unwrap().0,
+            removed
+        );
+        let config = parse_jsonc(&removed).unwrap();
+        assert_eq!(config["exclude"], json!([{"id":1,"pattern":"^skip/"}]));
+        assert_eq!(config["projects"], json!([{"id":1}]));
     }
 
     #[test]

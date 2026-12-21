@@ -290,6 +290,87 @@ A change requests a [full listing](install.md#keeping-the-gitlab-repository-list
 GitLab resolves projects during that sync. Check `warnings` and the connection's
 `lastSyncError` or `syncJobs` before assuming the requested projects are available.
 
+### Reading the configured selection
+
+Use `repositorySelection` to see which rules are configured, even before the first sync.
+The `repositories` field here lists only explicit project paths and IDs. Use the
+top-level `repositories` query above to see the repositories a sync actually found.
+
+```graphql
+query Selection($id: ID!) {
+  node(id: $id) {
+    ... on ExternalService {
+      repositorySelection {
+        repositories
+        groups { group includeSubgroups includeArchived }
+        exclusions { repositories patterns emptyRepos }
+        otherQueries
+      }
+    }
+  }
+}
+```
+
+`otherQueries` includes membership queries and custom filters. The selection is
+`null` for connections to other code hosts.
+
+### Adding and removing GitLab groups
+
+Pass full group paths without the host or URL encoding, or numeric group IDs as
+strings. Use the same form to remove a group. Prefer IDs for groups that may move
+or change their path. Run each mutation separately with the connection ID as `$id`.
+
+```graphql
+mutation AddGroups($id: ID!) {
+  addGroupsToExternalService(input: {
+    externalService: $id, groups: ["acme/platform", "12345"],
+    includeSubgroups: true, includeArchived: false
+  }) { changed warnings }
+}
+
+mutation RemoveGroups($id: ID!) {
+  removeGroupsFromExternalService(input: {
+    externalService: $id, groups: ["acme/platform", "12345"]
+  }) { changed warnings }
+}
+```
+
+New groups include subgroups by default. They include archived projects unless all
+existing standard group queries skip them. To change either setting for an existing
+group, add it again with the desired option. Omitted options keep their existing
+values. A group with custom query filters must be edited in the connection
+configuration to preserve those filters.
+
+Removing a group stops discovery through that group. Projects selected explicitly,
+through another group or by another query stay selected. No group or project is
+deleted in GitLab. Changes request a full sync and retries return `changed: false`.
+
+### Managing exclusions independently
+
+Use these mutations to skip or restore projects without changing group queries or
+explicit project entries. Supply any combination of project paths or IDs, regular
+expressions against full paths, and `emptyRepos: true`. Each criterion matches
+independently. To remove a pattern, pass the exact same expression.
+
+```graphql
+mutation Exclude($id: ID!) {
+  addExclusionsToExternalService(input: {
+    externalService: $id, repositories: ["acme/demo", "6789"],
+    patterns: ["^acme/archive/"], emptyRepos: true
+  }) { changed warnings }
+}
+
+mutation Restore($id: ID!) {
+  removeExclusionsFromExternalService(input: {
+    externalService: $id, repositories: ["acme/demo", "6789"],
+    patterns: ["^acme/archive/"], emptyRepos: true
+  }) { changed warnings }
+}
+```
+
+Removing an exclusion restores a project only if a selection still includes it and
+no other exclusion matches. An invalid entry rejects the whole batch.
+
 ## Encryption keys
 
 Secrets in the database (code host tokens, OAuth credentials, executor secrets, webhook secrets

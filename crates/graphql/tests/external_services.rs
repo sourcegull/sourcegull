@@ -201,6 +201,146 @@ const ADD_REPOS: &str = "mutation AddRepos($input: ExternalServiceRepositoriesIn
 const REMOVE_REPOS: &str = "mutation RemoveRepos($input: ExternalServiceRepositoriesInput!) {
     edit: removeRepositoriesFromExternalService(input: $input) { changed warnings } }";
 
+const ADD_GROUPS: &str = "mutation AddGroups($input: ExternalServiceGroupsInput!) {
+    edit: addGroupsToExternalService(input: $input) { changed warnings } }";
+const REMOVE_GROUPS: &str = "mutation RemoveGroups($input: RemoveExternalServiceGroupsInput!) {
+    edit: removeGroupsFromExternalService(input: $input) { changed warnings } }";
+const ADD_EXCLUSIONS: &str = "mutation AddExclusions($input: ExternalServiceExclusionsInput!) {
+    edit: addExclusionsToExternalService(input: $input) { changed warnings } }";
+const REMOVE_EXCLUSIONS: &str =
+    "mutation RemoveExclusions($input: ExternalServiceExclusionsInput!) {
+    edit: removeExclusionsFromExternalService(input: $input) { changed warnings } }";
+const READ_SELECTION: &str = "query Selection($id: ID!) { node(id: $id) { ... on ExternalService {
+    repositorySelection { repositories groups { group includeSubgroups includeArchived }
+    exclusions { repositories patterns emptyRepos } otherQueries } } } }";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn group_and_exclusion_edits_are_atomic() {
+    let Some(env) = setup().await else { return };
+    let (id, sid) = env.add().await;
+    let admin = Some(env.admin);
+    let store = env.db.external_services(Some(env.keyring.clone()));
+    let initial = store.config(sid).await.unwrap();
+    for query in [ADD_GROUPS, REMOVE_GROUPS] {
+        env.err(
+            admin,
+            query,
+            json!({"input":{"externalService":id,"groups":[]}}),
+            "INVALID_INPUT",
+        )
+        .await;
+        env.err(
+            admin,
+            query,
+            json!({"input":{"externalService":id,"groups":["acme","../projects"]}}),
+            "VALIDATION",
+        )
+        .await;
+    }
+    env.err(
+        admin,
+        ADD_EXCLUSIONS,
+        json!({"input":{"externalService":id,"repositories":["acme/web"],"patterns":["["]}}),
+        "VALIDATION",
+    )
+    .await;
+    env.err(
+        admin,
+        REMOVE_EXCLUSIONS,
+        json!({"input":{"externalService":id}}),
+        "INVALID_INPUT",
+    )
+    .await;
+    assert_eq!(store.config(sid).await.unwrap(), initial);
+    let groups = json!({"input":{"externalService":id,"groups":["acme/team","0123","ACME/team"], "includeSubgroups":false, "includeArchived":false}});
+    let exclusions = json!({"input":{"externalService":id,"repositories":["acme/web","2"],"patterns":["^docs/"],"emptyRepos":true}});
+    tokio::join!(
+        env.ok(admin, ADD_GROUPS, groups.clone()),
+        env.ok(admin, ADD_EXCLUSIONS, exclusions.clone()),
+        env.ok(admin, ADD_REPOS, selection(&id, &["acme/api"])),
+    );
+    let data = env.ok(admin, READ_SELECTION, json!({"id":id})).await;
+    assert_eq!(
+        data["node"]["repositorySelection"],
+        json!({
+            "repositories":["acme/api"], "otherQueries":["projects?membership=true"],
+            "groups":[{"group":"acme/team","includeSubgroups":false,"includeArchived":false},
+                      {"group":"123","includeSubgroups":false,"includeArchived":false}],
+            "exclusions":{"repositories":["acme/web","2"],"patterns":["^docs/"],"emptyRepos":true}
+        })
+    );
+    assert_eq!(
+        env.ok(admin, ADD_GROUPS, groups.clone()).await["edit"]["changed"],
+        false
+    );
+    assert_eq!(
+        env.ok(admin, ADD_EXCLUSIONS, exclusions.clone()).await["edit"]["changed"],
+        false
+    );
+    env.db
+        .declared()
+        .set_object("connections", "dev", &sid.get().to_string(), b"h")
+        .await
+        .unwrap();
+    env.err(admin, ADD_GROUPS, groups, "READ_ONLY").await;
+    env.err(admin, REMOVE_EXCLUSIONS, exclusions, "READ_ONLY")
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn group_removal_preserves_overlapping_selections() {
+    let Some(env) = setup().await else { return };
+    env.gitlab.with(|s| {
+        s.groups.insert("acme/team".into(), vec![1, 2, 3]);
+        s.groups.insert("42".into(), vec![1, 2]);
+    });
+    let admin = Some(env.admin);
+    let (id, sid) = env.add().await;
+    let config = env
+        .config_text(r#", "projects":[{"id":1}]"#)
+        .replace(r#""projects?membership=true""#, r#""none""#);
+    env.ok(admin, UPDATE, json!({"input":{"id":id,"config":config}}))
+        .await;
+    let syncer = Syncer::new(
+        env.db.clone(),
+        Some(env.keyring.clone()),
+        Registry::default(),
+        env.config.clone(),
+    );
+    let cancel = CancellationToken::new();
+    for (query, fields, count) in [
+        (ADD_GROUPS, json!({"groups":["acme/team", "42"]}), 3),
+        (ADD_EXCLUSIONS, json!({"repositories":["1"]}), 2),
+        (REMOVE_EXCLUSIONS, json!({"repositories":["1"]}), 3),
+        (REMOVE_GROUPS, json!({"groups":["ACME/team"]}), 2),
+        (REMOVE_GROUPS, json!({"groups":["42"]}), 1),
+    ] {
+        let mut input = fields;
+        input["externalService"] = json!(id);
+        let vars = json!({"input":input});
+        assert_eq!(
+            env.ok(admin, query, vars.clone()).await["edit"]["changed"],
+            true
+        );
+        assert_eq!(env.ok(admin, query, vars).await["edit"]["changed"], false);
+        let stats = syncer.sync(sid, None, &cancel).await.unwrap();
+        assert!(stats.full);
+        let listed = env
+            .ok(
+                admin,
+                "query List($id: ID!) { repositories(externalService: $id) { totalCount } }",
+                json!({"id":id}),
+            )
+            .await;
+        assert_eq!(listed["repositories"]["totalCount"], count);
+    }
+    let data = env.ok(admin, READ_SELECTION, json!({"id":id})).await;
+    assert_eq!(
+        data["node"]["repositorySelection"]["repositories"],
+        json!(["1"])
+    );
+}
+
 fn selection(id: &str, repositories: &[&str]) -> Value {
     json!({ "input": { "externalService": id, "repositories": repositories } })
 }
@@ -242,6 +382,16 @@ async fn admin_only() {
         (CHECK_CONFIG, config.clone()),
         (CANCEL, json!({ "id": "RXh0ZXJuYWxTZXJ2aWNlU3luY0pvYjox" })),
         (REGENERATE, json!({ "id": id })),
+        (
+            ADD_GROUPS,
+            json!({"input":{"externalService":id,"groups":["acme"]}}),
+        ),
+        (
+            REMOVE_GROUPS,
+            json!({"input":{"externalService":id,"groups":["acme"]}}),
+        ),
+        (ADD_EXCLUSIONS, selection(&id, &["acme/api"])),
+        (REMOVE_EXCLUSIONS, selection(&id, &["acme/api"])),
         (ADD_REPOS, selection(&id, &["acme/api"])),
         (REMOVE_REPOS, selection(&id, &["acme/api"])),
         (SYNC, json!({ "id": id })),

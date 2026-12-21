@@ -431,6 +431,7 @@ async fn lifecycle_hooks_force_full_discovery_even_with_a_queued_sync() {
         ("project_rename", 1, "acme/renamed"),
         ("project_transfer", 1, "other/renamed"),
         ("project_destroy", 4, ""),
+        ("group_rename", 1, "moved/renamed"),
     ] {
         env.gitlab.with(|s| {
             s.projects.retain(|p| p["id"] != id);
@@ -445,7 +446,11 @@ async fn lifecycle_hooks_force_full_discovery_even_with_a_queued_sync() {
             .await
             .unwrap()
             .unwrap();
-        let body = format!(r#"{{"event_name":"{event}","project_id":{id}}}"#);
+        let body = if event == "group_rename" {
+            r#"{"event_name":"group_rename","group_id":99}"#.to_owned()
+        } else {
+            format!(r#"{{"event_name":"{event}","project_id":{id}}}"#)
+        };
         for _ in 0..2 {
             let out = ingest
                 .handle(

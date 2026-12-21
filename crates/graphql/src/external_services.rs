@@ -1,7 +1,7 @@
 //! Code host connections: the `ExternalService` type (with `checkConnection`
 //! and the `syncJobs` history), `externalServices`, `addExternalService`,
-//! `updateExternalService`, `addRepositoriesToExternalService`,
-//! `removeRepositoriesFromExternalService`, `deleteExternalService`, `syncExternalService` and
+//! `updateExternalService`, repository, group and exclusion selection edits,
+//! `deleteExternalService`, `syncExternalService` and
 //! `cancelExternalServiceSync`; plus `validateExternalServiceConfig` (live
 //! validation for the editor), `checkExternalServiceConfig` (a connection check before
 //! saving) and `regenerateExternalServiceWebhookSecret`. Site admins only.
@@ -22,6 +22,7 @@ use sourcegull_config::ConfigError;
 use sourcegull_db::{
     ExternalServiceUpdate, NewExternalService, StoredExpiry, SyncJobRecord, SyncReason,
 };
+use sourcegull_repos::{Exclusions, GroupOptions, SelectionEdit};
 use sourcegull_services::relay::{EXTERNAL_SERVICE_KIND, marshal_id, unmarshal_int_id};
 use sourcegull_types::{
     ExternalService, ExternalServiceId, ExternalServiceKind, ExternalServiceSyncJobId,
@@ -204,6 +205,38 @@ impl ExternalServiceNode {
                 format!("The stored configuration is invalid: {e}"),
             )
         })
+    }
+
+    /// Configured repository selection (site admins only). Null for non-GitLab connections.
+    async fn repository_selection(
+        &self,
+        ctx: &Context<'_>,
+    ) -> Result<Option<ExternalServiceRepositorySelection>> {
+        require_site_admin(ctx)?;
+        let svc = services(ctx)?;
+        let text = self.stored_config(svc).await?;
+        let selection = svc
+            .registry
+            .repository_selection(self.service.kind, &text)
+            .map_err(|e| validation_error(&e))?;
+        Ok(selection.map(|s| ExternalServiceRepositorySelection {
+            repositories: s.repositories,
+            groups: s
+                .groups
+                .into_iter()
+                .map(|g| ExternalServiceGroup {
+                    group: g.group,
+                    include_subgroups: g.include_subgroups,
+                    include_archived: g.include_archived,
+                })
+                .collect(),
+            exclusions: ExternalServiceExclusions {
+                repositories: s.exclusions.repositories,
+                patterns: s.exclusions.patterns,
+                empty_repos: s.exclusions.empty_repos,
+            },
+            other_queries: s.other_queries,
+        }))
     }
 
     /// The resources file entry that manages the connection (`connections[<key>]`), or
@@ -728,6 +761,80 @@ pub struct ExternalServiceRepositoriesInput {
     repositories: Vec<String>,
 }
 
+/// GitLab groups to add or update on one connection.
+#[derive(InputObject)]
+pub struct ExternalServiceGroupsInput {
+    external_service: ID,
+    /// Full paths (including nested groups) or numeric GitLab group IDs as strings.
+    groups: Vec<String>,
+    /// Defaults to true for new groups. Omit to keep existing settings.
+    include_subgroups: Option<bool>,
+    /// New groups include archived projects unless all existing groups skip them.
+    /// Omit to keep existing settings.
+    include_archived: Option<bool>,
+}
+
+/// GitLab group discovery queries to remove.
+#[derive(InputObject)]
+pub struct RemoveExternalServiceGroupsInput {
+    external_service: ID,
+    /// Use the same path or numeric ID as the configured group.
+    groups: Vec<String>,
+}
+
+/// Exclusion criteria to add or remove independently of project discovery.
+#[derive(InputObject)]
+pub struct ExternalServiceExclusionsInput {
+    external_service: ID,
+    /// Project paths or numeric GitLab project IDs as strings.
+    #[graphql(default)]
+    repositories: Vec<String>,
+    /// Regular expressions against the full project path.
+    #[graphql(default)]
+    patterns: Vec<String>,
+    /// Set to true to add or remove the empty-project exclusion.
+    #[graphql(default)]
+    empty_repos: bool,
+}
+
+impl ExternalServiceExclusionsInput {
+    fn edit(self) -> SelectionEdit {
+        SelectionEdit::Exclusions(Exclusions {
+            repositories: self.repositories,
+            patterns: self.patterns,
+            empty_repos: self.empty_repos,
+        })
+    }
+}
+
+/// A configured GitLab group discovery query.
+#[derive(SimpleObject)]
+pub struct ExternalServiceGroup {
+    /// Full path or numeric GitLab group ID.
+    group: String,
+    include_subgroups: bool,
+    include_archived: bool,
+}
+
+/// Exclusions apply to both explicit projects and discovery queries.
+#[derive(SimpleObject)]
+pub struct ExternalServiceExclusions {
+    repositories: Vec<String>,
+    patterns: Vec<String>,
+    empty_repos: bool,
+}
+
+/// Configured selectors, including entries that have not synced yet.
+#[derive(SimpleObject)]
+pub struct ExternalServiceRepositorySelection {
+    /// Explicit project paths or numeric IDs.
+    repositories: Vec<String>,
+    groups: Vec<ExternalServiceGroup>,
+    exclusions: ExternalServiceExclusions,
+    /// Other active project queries, including membership and custom filters.
+    other_queries: Vec<String>,
+}
+
 /// The result of editing a connection's repository selection.
 #[derive(SimpleObject)]
 pub struct ExternalServiceRepositoriesPayload {
@@ -843,19 +950,28 @@ fn require_keyring(svc: &Services) -> Result<()> {
     Ok(())
 }
 
-async fn edit_repositories(
+async fn edit_selection(
     ctx: &Context<'_>,
-    input: ExternalServiceRepositoriesInput,
+    external_service: ID,
+    edit: SelectionEdit,
     add: bool,
 ) -> Result<ExternalServiceRepositoriesPayload> {
     let actor = require_site_admin(ctx)?;
     let svc = services(ctx)?;
     require_keyring(svc)?;
-    let id = parse_external_service_id(&input.external_service)?;
-    if input.repositories.is_empty() {
+    let id = parse_external_service_id(&external_service)?;
+    let (target, count) = match &edit {
+        SelectionEdit::Repositories(items) => ("repository", items.len()),
+        SelectionEdit::Groups(items, _) => ("group", items.len()),
+        SelectionEdit::Exclusions(ex) => (
+            "exclusion",
+            ex.repositories.len() + ex.patterns.len() + usize::from(ex.empty_repos),
+        ),
+    };
+    if count == 0 {
         return Err(error(
             codes::INVALID_INPUT,
-            "Specify at least one repository.",
+            format!("Specify at least one {target}."),
         ));
     }
     declared::ensure_not_declared(svc, declared::kinds::CONNECTIONS, &id.0.to_string()).await?;
@@ -871,7 +987,7 @@ async fn edit_repositories(
     let locked = store.lock_config(id).await.map_err(db_error)?;
     let (config, mut warnings) = svc
         .registry
-        .edit_repositories(current.kind, &locked.config, &input.repositories, add)
+        .edit_selection(current.kind, &locked.config, &edit, add)
         .map_err(|e| validation_error(&e))?;
     warnings.extend(validate(svc, current.kind, &config)?);
     let changed = config != locked.config;
@@ -892,7 +1008,8 @@ async fn edit_repositories(
                 "id": id,
                 "configChanged": true,
                 "repositorySelection": if add { "add" } else { "remove" },
-                "requestedCount": input.repositories.len(),
+                "selectionTarget": target,
+                "requestedCount": count,
             }),
         )
         .await;
@@ -1038,7 +1155,13 @@ impl ExternalServicesMutation {
         ctx: &Context<'_>,
         input: ExternalServiceRepositoriesInput,
     ) -> Result<ExternalServiceRepositoriesPayload> {
-        edit_repositories(ctx, input, true).await
+        edit_selection(
+            ctx,
+            input.external_service,
+            SelectionEdit::Repositories(input.repositories),
+            true,
+        )
+        .await
     }
 
     /// Removes explicit projects from a GitLab connection and excludes them from active
@@ -1048,7 +1171,65 @@ impl ExternalServicesMutation {
         ctx: &Context<'_>,
         input: ExternalServiceRepositoriesInput,
     ) -> Result<ExternalServiceRepositoriesPayload> {
-        edit_repositories(ctx, input, false).await
+        edit_selection(
+            ctx,
+            input.external_service,
+            SelectionEdit::Repositories(input.repositories),
+            false,
+        )
+        .await
+    }
+
+    /// Adds GitLab group discovery queries or updates their options (site admins only).
+    async fn add_groups_to_external_service(
+        &self,
+        ctx: &Context<'_>,
+        input: ExternalServiceGroupsInput,
+    ) -> Result<ExternalServiceRepositoriesPayload> {
+        let options = GroupOptions {
+            include_subgroups: input.include_subgroups,
+            include_archived: input.include_archived,
+        };
+        edit_selection(
+            ctx,
+            input.external_service,
+            SelectionEdit::Groups(input.groups, options),
+            true,
+        )
+        .await
+    }
+
+    /// Removes GitLab group queries, keeping all other selectors (site admins only).
+    async fn remove_groups_from_external_service(
+        &self,
+        ctx: &Context<'_>,
+        input: RemoveExternalServiceGroupsInput,
+    ) -> Result<ExternalServiceRepositoriesPayload> {
+        edit_selection(
+            ctx,
+            input.external_service,
+            SelectionEdit::Groups(input.groups, GroupOptions::default()),
+            false,
+        )
+        .await
+    }
+
+    /// Adds GitLab project exclusions without removing explicit projects (site admins only).
+    async fn add_exclusions_to_external_service(
+        &self,
+        ctx: &Context<'_>,
+        input: ExternalServiceExclusionsInput,
+    ) -> Result<ExternalServiceRepositoriesPayload> {
+        edit_selection(ctx, input.external_service.clone(), input.edit(), true).await
+    }
+
+    /// Removes matching GitLab exclusion criteria without adding projects (site admins only).
+    async fn remove_exclusions_from_external_service(
+        &self,
+        ctx: &Context<'_>,
+        input: ExternalServiceExclusionsInput,
+    ) -> Result<ExternalServiceRepositoriesPayload> {
+        edit_selection(ctx, input.external_service.clone(), input.edit(), false).await
     }
 
     /// Deletes a code host connection; repos no other connection mirrors are removed (site
