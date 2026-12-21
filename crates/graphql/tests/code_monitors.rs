@@ -6,7 +6,7 @@
 //! can neither see nor change the monitor. With encryption keys, webhook URLs and Telegram bot
 //! tokens, and email headers, are stored encrypted (reads mask them; an empty value on update
 //! or test keeps the stored one), and an email action's header is added to the messages it
-//! sends. Mattermost and Telegram actions post to a local server standing in for both.
+//! sends. Chat and Apprise actions post to a local server.
 
 // Tests seed repository rows directly.
 #![allow(clippy::disallowed_methods)]
@@ -969,7 +969,7 @@ async fn webhook_urls_are_encrypted_and_email_header_is_sent() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn mattermost_and_telegram_actions() {
+async fn chat_and_apprise_actions() {
     use wiremock::matchers::path;
 
     let source = SourceRepo::new();
@@ -979,6 +979,11 @@ async fn mattermost_and_telegram_actions() {
     };
     let server = MockServer::start().await;
     let token = "123456:ABC-secret_token";
+    Mock::given(method("POST"))
+        .and(path("/notify/private-key"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
     Mock::given(method("POST"))
         .and(path("/hooks/mm"))
         .respond_with(ResponseTemplate::new(200))
@@ -1006,6 +1011,8 @@ async fn mattermost_and_telegram_actions() {
                 {"mattermostWebhook": {"enabled": true, "includeResults": true, "url": mattermost}},
                 {"telegram": {"enabled": true, "includeResults": false, "botToken": token,
                     "chatId": chat}},
+                {"apprise": {"enabled": true, "includeResults": true,
+                    "url": format!("{}/notify/private-key", server.uri())}},
             ],
         })
     };
@@ -1024,11 +1031,14 @@ async fn mattermost_and_telegram_actions() {
         "query($id: ID!) { node(id: $id) { ... on Monitor { trigger { ... on MonitorQuery { id } }
         actions { nodes {
             __typename
+            ... on MonitorApprise { id url includeResults }
             ... on MonitorMattermostWebhook { id url includeResults }
             ... on MonitorTelegram { id botToken chatId includeResults }
         } } } } }";
     let m = env.ok(env.alice, read, json!({"id": id})).await;
     let nodes = &m["node"]["actions"]["nodes"];
+    assert_eq!(nodes[2]["__typename"], "MonitorApprise");
+    assert_eq!(nodes[2]["url"], format!("{}/…-key", server.uri()));
     assert_eq!(nodes[0]["__typename"], "MonitorMattermostWebhook");
     assert_eq!(nodes[0]["url"], format!("{}/…", server.uri()));
     assert_eq!(nodes[1]["__typename"], "MonitorTelegram");
@@ -1042,6 +1052,9 @@ async fn mattermost_and_telegram_actions() {
     .fetch_all(env.db.pool())
     .await
     .unwrap();
+    assert_eq!(rows[2].0, "apprise");
+    assert_eq!(rows[2].1, "");
+    assert!(rows[2].2.is_some());
     assert_eq!(rows[0].0, "mattermost_webhook");
     assert_eq!(rows[1].0, "telegram");
     assert_eq!(rows[1].1, "");
@@ -1070,7 +1083,13 @@ async fn mattermost_and_telegram_actions() {
     };
     sender.send(&stored[0].spec, &n).await.unwrap();
     sender.send(&stored[1].spec, &n).await.unwrap();
-    let got = wait_for_requests(&server, 2).await;
+    sender.send(&stored[2].spec, &n).await.unwrap();
+    let got = wait_for_requests(&server, 3).await;
+    assert_eq!(got[2].url.path(), "/notify/private-key");
+    let payload: Value = serde_json::from_slice(&got[2].body).unwrap();
+    assert_eq!(payload["title"], r#"Watch "Chats": 0 new results"#);
+    assert_eq!(payload["format"], "text");
+    assert!(payload["body"].as_str().unwrap().contains("type:diff TODO"));
     let mm: Value = serde_json::from_slice(&got[0].body).unwrap();
     assert!(
         mm["text"].as_str().unwrap().starts_with(
@@ -1117,6 +1136,8 @@ async fn mattermost_and_telegram_actions() {
                 "enabled": true}},
             "trigger": {"id": trigger, "update": {"query": "type:diff TODO"}},
             "actions": [
+                {"apprise": {"id": nodes[2]["id"], "update": {"enabled": true,
+                    "includeResults": false, "url": nodes[2]["url"]}}},
                 {"telegram": {"id": nodes[1]["id"], "update": {"enabled": false,
                     "includeResults": true, "botToken": "", "chatId": "@sourcegull_alerts"}}},
             ],
@@ -1124,7 +1145,9 @@ async fn mattermost_and_telegram_actions() {
     )
     .await;
     let after = store.actions(monitor).await.unwrap();
-    assert_eq!(after.len(), 1);
+    assert_eq!(after.len(), 2);
+    assert_eq!(after[1].spec.url, stored[2].spec.url);
+    assert!(!after[1].spec.include_results);
     assert_eq!(after[0].id, stored[1].id);
     assert_eq!(after[0].spec.chat_id, "@sourcegull_alerts");
     assert_eq!(after[0].spec.url, token);

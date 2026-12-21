@@ -9,7 +9,7 @@
 //!   their own message with only the results in repositories they can read (none when there
 //!   are none left), noted at the end, unless the watch is unfiltered
 //!   ([`crate::access::unfiltered_owner`]): then everyone gets every result, with a warning.
-//! - Webhooks, Slack and Mattermost webhooks, and Telegram messages (the action's bot calling
+//! - Apprise, webhooks, Slack and Mattermost webhooks, and Telegram messages (the action's bot calling
 //!   the Bot API's `sendMessage`) are rendered here ([`channel_message`]) and delivered as
 //!   channels of the outbound webhooks ([`sourcegull_outbound_webhooks::channel`]): through the
 //!   SSRF guard, so non-public addresses are refused unless `webhooks.outbound.allowedHosts`
@@ -45,7 +45,7 @@ use crate::results::MonitorResult;
 use crate::store::{ActionJob, ActionKind, ActionSpec, MonitorStore};
 
 /// Counter of deliveries, by `kind` (`email`, `webhook`, `slack_webhook`,
-/// `mattermost_webhook`, `telegram`) and `outcome`.
+/// `apprise`, `mattermost_webhook`, `telegram`) and `outcome`.
 pub const DELIVERIES_METRIC: &str = metric_names::CODE_MONITOR_DELIVERIES_TOTAL;
 
 /// The channel and rendered body of an HTTP action's message; `None` for email.
@@ -55,6 +55,7 @@ pub fn channel_message(action: &ActionSpec, n: &Notification<'_>) -> Option<(Cha
         ActionKind::Email => return None,
         ActionKind::Webhook => (Channel::Webhook, render::webhook_payload(n, include)),
         ActionKind::SlackWebhook => (Channel::SlackWebhook, render::slack_payload(n, include)),
+        ActionKind::Apprise => (Channel::Apprise, render::apprise_payload(n, include)),
         ActionKind::MattermostWebhook => (
             Channel::MattermostWebhook,
             render::mattermost_payload(n, include),

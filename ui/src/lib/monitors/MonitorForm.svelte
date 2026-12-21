@@ -19,6 +19,7 @@
 	import { parsePatternType } from '#lib/search/query.ts';
 	import {
 		TEST_EMAIL,
+		TEST_APPRISE,
 		TEST_MATTERMOST_WEBHOOK,
 		TEST_SLACK_WEBHOOK,
 		TEST_TELEGRAM,
@@ -83,11 +84,13 @@
 	const URL_PLACEHOLDER: Partial<Record<ActionDraft['kind'], string>> = {
 		webhook: 'https://example.com/hooks/watch',
 		slackWebhook: 'https://hooks.slack.com/services/…',
+		apprise: 'https://apprise.example.com/notify/my-key',
 		mattermostWebhook: 'https://mattermost.example.com/hooks/…'
 	};
 	const URL_HINT: Partial<Record<ActionDraft['kind'], string>> = {
 		webhook: 'Receives a JSON POST with the watch, its query and the result count.',
 		slackWebhook: 'Slack or Rocket.Chat incoming webhook.',
+		apprise: 'Use the Apprise API URL for a saved configuration (/notify/{key}).',
 		mattermostWebhook: 'Mattermost incoming webhook (Integrations › Incoming Webhooks).'
 	};
 
@@ -146,6 +149,8 @@
 				await graphql(TEST_EMAIL, { ...stored, email: input.email });
 			} else if (a.kind === 'webhook') {
 				await graphql(TEST_WEBHOOK, { ...stored, webhook: input.webhook });
+			} else if (a.kind === 'apprise') {
+				await graphql(TEST_APPRISE, { ...stored, apprise: input.apprise });
 			} else if (a.kind === 'mattermostWebhook') {
 				await graphql(TEST_MATTERMOST_WEBHOOK, { ...stored, mattermostWebhook: input.mattermostWebhook });
 			} else if (a.kind === 'telegram') {
@@ -294,7 +299,13 @@
 					</div>
 				{:else}
 					<div class="field">
-						<label for={`cm-url-${i}`}>{a.kind === 'webhook' ? 'Webhook URL' : 'Incoming webhook URL'}</label>
+						<label for={`cm-url-${i}`}
+							>{a.kind === 'apprise'
+								? 'Apprise API URL'
+								: a.kind === 'webhook'
+									? 'Webhook URL'
+									: 'Incoming webhook URL'}</label
+						>
 						<input
 							id={`cm-url-${i}`}
 							class="input"
@@ -333,6 +344,7 @@
 			<button type="button" class="btn btn-sm" onclick={() => addAction('mattermostWebhook')}
 				>Add Mattermost webhook</button
 			>
+			<button type="button" class="btn btn-sm" onclick={() => addAction('apprise')}>Add Apprise</button>
 			<button type="button" class="btn btn-sm" onclick={() => addAction('telegram')}>Add Telegram</button>
 		</div>
 	</fieldset>
@@ -350,7 +362,7 @@
 		{:else}
 			<p class="text">
 				Each email recipient gets only the results in repositories they can read, and no email when none are left; the
-				email says so. Webhook, Slack, Mattermost and Telegram messages carry every result @{runsAfterSave} can read.
+				email says so. Webhook, Slack, Apprise, Mattermost and Telegram messages carry every result @{runsAfterSave} can read.
 			</p>
 		{/if}
 		{#if othersUnfiltered}

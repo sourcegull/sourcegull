@@ -107,6 +107,7 @@ pub enum ActionKind {
     Email,
     Webhook,
     SlackWebhook,
+    Apprise,
     MattermostWebhook,
     Telegram,
 }
@@ -118,6 +119,7 @@ impl ActionKind {
             ActionKind::Email => "email",
             ActionKind::Webhook => "webhook",
             ActionKind::SlackWebhook => "slack_webhook",
+            ActionKind::Apprise => "apprise",
             ActionKind::MattermostWebhook => "mattermost_webhook",
             ActionKind::Telegram => "telegram",
         }
@@ -128,6 +130,7 @@ impl ActionKind {
             "email" => ActionKind::Email,
             "webhook" => ActionKind::Webhook,
             "slack_webhook" => ActionKind::SlackWebhook,
+            "apprise" => ActionKind::Apprise,
             "mattermost_webhook" => ActionKind::MattermostWebhook,
             "telegram" => ActionKind::Telegram,
             _ => return None,
@@ -158,7 +161,7 @@ pub struct ActionSpec {
     pub kind: ActionKind,
     pub enabled: bool,
     pub include_results: bool,
-    /// Webhook, Slack and Mattermost webhook actions: the URL. Telegram actions: the bot token.
+    /// Webhook, Slack, Apprise and Mattermost actions: the URL. Telegram actions: the bot token.
     pub url: String,
     /// Telegram actions: the chat (numeric ID or `@channel`).
     pub chat_id: String,

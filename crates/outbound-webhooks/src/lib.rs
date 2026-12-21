@@ -5,7 +5,7 @@
 //! bulk changes code emits events, and the worker role delivers them. Watch actions that post
 //! to a URL are queued on the same queue as channel jobs and delivered by the same sender:
 //!
-//! - [`channel`]: [`Channel`]s (generic webhook, Slack, Mattermost, Telegram) and
+//! - [`channel`]: [`Channel`]s (generic webhook, Slack, Apprise, Mattermost, Telegram) and
 //!   [`Sender::deliver_channel`], which sends one rendered message through the guard and logs
 //!   the attempt.
 //! - [`events`]: the event type keys (`batch_change:apply`, `changeset:publish`, …).

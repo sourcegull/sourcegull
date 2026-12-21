@@ -253,6 +253,17 @@ pub fn email(
     }
 }
 
+/// Send plain text to a saved Apprise API configuration.
+pub fn apprise_payload(n: &Notification<'_>, include_results: bool) -> Value {
+    let message = email(n, Priority::Normal, include_results, Audience::Owner);
+    json!({
+        "title": message.subject,
+        "body": message.text,
+        "format": "text",
+        "type": "info",
+    })
+}
+
 /// The JSON body of a generic webhook action.
 pub fn webhook_payload(n: &Notification<'_>, include_results: bool) -> Value {
     let mut payload = json!({
@@ -623,6 +634,26 @@ mod tests {
         assert_eq!(
             slack_payload(&n, false)["blocks"].as_array().unwrap().len(),
             2
+        );
+    }
+
+    #[test]
+    fn apprise_plain_text_respects_result_choice() {
+        let results = [result(1, "+private diff")];
+        let mut n = notification(&results);
+        let full = apprise_payload(&n, true);
+        let body = full["body"].as_str().unwrap();
+        assert!(body.contains("change <1> & more"));
+        assert!(body.contains("+private diff"));
+        assert!(body.contains(&n.monitor_url()));
+        let brief = apprise_payload(&n, false);
+        assert!(!brief["body"].as_str().unwrap().contains("private diff"));
+        n.test = true;
+        assert!(
+            apprise_payload(&n, false)["title"]
+                .as_str()
+                .unwrap()
+                .starts_with("Test:")
         );
     }
 
