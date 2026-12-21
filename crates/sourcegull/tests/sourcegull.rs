@@ -69,7 +69,23 @@ async fn migrate_status_up_validate_down() {
     let status = migrate_cmd::run(pool, MigrateAction::Status).await.unwrap();
     assert!(status.success);
     assert!(status.output.starts_with("VERSION"), "{}", status.output);
-    assert!(status.output.contains("pending"), "{}", status.output);
+    // A description can contain a state name. Check the STATE column of every migration.
+    let assert_states = |output: &str, expected: &str| {
+        let rows: Vec<_> = output
+            .lines()
+            .skip(1)
+            .take_while(|line| !line.is_empty())
+            .collect();
+        assert_eq!(
+            rows.len(),
+            sourcegull_db::migrate::embedded().len(),
+            "{output}"
+        );
+        for row in rows {
+            assert_eq!(row.split_whitespace().nth(1), Some(expected), "{row}");
+        }
+    };
+    assert_states(&status.output, "pending");
     assert!(matches!(
         startup::schema_state(pool).await.unwrap(),
         SchemaState::Pending { .. }
@@ -84,8 +100,7 @@ async fn migrate_status_up_validate_down() {
     startup::ensure_schema_current(pool).await.unwrap();
 
     let status = migrate_cmd::run(pool, MigrateAction::Status).await.unwrap();
-    assert!(!status.output.contains("pending"), "{}", status.output);
-    assert!(status.output.contains("applied"), "{}", status.output);
+    assert_states(&status.output, "applied");
 
     let validate = migrate_cmd::run(pool, MigrateAction::Validate)
         .await
