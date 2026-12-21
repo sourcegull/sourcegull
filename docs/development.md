@@ -51,7 +51,7 @@ from the binary the `sourcegull` service builds, with jobs as containers on the 
 | `scripts/dev bench-search --corpus <name>` | the end-to-end search benchmark |
 | `scripts/dev media` | the README animation and screenshots ([below](#readme-media)) |
 | `scripts/dev app` | build the production image and run it on :7081 (database `sourcegull_app`) |
-| `scripts/dev gitlab up\|down\|seed\|logs\|test` | the [development GitLab](#development-gitlab) |
+| `scripts/dev gitlab up\|down\|seed\|logs\|test\|repositories` | the [development GitLab](#development-gitlab) |
 | `scripts/dev gitea up\|down\|logs` | a fresh, empty Gitea for the [Gitea browser check](#browser-checks) |
 | `scripts/dev prune [days]` | delete build outputs not written for `days` days (default 7) |
 | `scripts/dev reset` | delete the database, data and build caches (and the dev GitLab) |
@@ -98,6 +98,13 @@ GitLab, or to check that the mock still matches GitLab, `scripts/dev gitlab up` 
 with `deploy/docker/dev/gitlab-seed.rb`. Seeding is idempotent and runs again with
 `scripts/dev gitlab seed`. `scripts/dev gitlab down` stops it; its data is kept.
 
+**Existing GitLab volumes:** Check the [required upgrade stops](https://docs.gitlab.com/update/upgrade_paths/)
+before starting a newer image. For data from 19.4, back it up and run
+`SOURCEGULL_DEV_GITLAB_TAG=19.5.11-ce.0 scripts/dev gitlab up` first. Wait for the
+[background migrations](https://docs.gitlab.com/update/background_migrations/) to finish
+before running `scripts/dev gitlab up` with the default 19.7 image. Fresh volumes can
+start directly on 19.7.
+
 - URL `http://gitlab.localhost:8929` from the browser and the containers. Tools on the host
   need `127.0.0.1 gitlab.localhost` in `/etc/hosts`: GitLab's links (pagination, clone URLs)
   use that name. Root password `Xq7v-Lm2k-Pz9w`.
@@ -120,6 +127,12 @@ A code host connection for the `sourcegull` container:
 `scripts/dev gitlab test` runs the live tests (`crates/codehost-gitlab/tests/live.rs`) against
 it. They do nothing unless `SOURCEGULL_TEST_GITLAB_URL` is set. These are fixed development
 credentials; never expose this GitLab outside your machine.
+
+After seeding, run `scripts/dev gitlab repositories` to test the admin API, indexing,
+project creation, rename, transfer, deletion and recovery after a missed system hook.
+It starts a temporary Sourcegull instance, creates a subgroup under `acme` and registers
+a system hook. It removes the hook, subgroup and test database on exit. Run this
+separately from `scripts/dev gitlab test`, which expects the original seeded projects.
 
 ### VS Code
 

@@ -196,6 +196,19 @@ async fn incremental_listing_passes_last_activity_after() {
 }
 
 #[tokio::test]
+async fn excluded_missing_selectors_do_not_block_reconciliation() {
+    let m = mock().await;
+    let s = source(
+        &m,
+        r#", "projects": [{"name": "gone/project"}, {"id": 404}, {"id": 1}],
+            "exclude": [{"id": 404}, {"name": "GONE/project"}]"#,
+    );
+    let repos = list(&s, ListOptions::default()).await;
+    assert_eq!(repos.len(), 1);
+    assert_eq!(repos[0].external.id, "1");
+}
+
+#[tokio::test]
 async fn partial_failures_are_reported_in_the_stream() {
     let m = mock().await;
     let s = source(

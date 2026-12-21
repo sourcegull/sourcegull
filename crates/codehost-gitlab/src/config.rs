@@ -14,6 +14,9 @@ use url::Url;
 
 pub use sourcegull_config::secrets::REDACTED;
 
+mod selection;
+pub use selection::edit_projects;
+
 /// Default `projectQuery`: list nothing beyond the explicit `projects`.
 pub const DEFAULT_PROJECT_QUERY: &str = "none";
 /// Default `repositoryPathPattern`.

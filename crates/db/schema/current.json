@@ -5453,6 +5453,11 @@
           "type": "boolean",
           "nullable": false,
           "default": "false"
+        },
+        {
+          "name": "full_sync_requested_at",
+          "type": "timestamp with time zone",
+          "nullable": true
         }
       ],
       "constraints": {

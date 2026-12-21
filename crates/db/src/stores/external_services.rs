@@ -11,7 +11,8 @@ use sourcegull_types::{ExternalService, ExternalServiceId, ExternalServiceKind};
 use sqlx::{PgExecutor, PgPool};
 
 const COLUMNS: &str = "id, kind, display_name, webhook_uuid, last_sync_at, next_sync_at, \
-     last_full_sync_at, sync_watermark, last_sync_error, created_at, updated_at, deleted_at";
+     last_full_sync_at, full_sync_requested_at, sync_watermark, last_sync_error, created_at, \
+     updated_at, deleted_at";
 
 /// Fields for [`ExternalServiceStore::create`].
 #[derive(Debug, Clone)]
@@ -37,6 +38,8 @@ pub struct ExternalServiceUpdate {
 /// The outcome of one discovery sync, recorded by [`ExternalServiceStore::record_sync`].
 #[derive(Debug, Clone, Default)]
 pub struct SyncOutcome {
+    /// The request the connection had when the run started.
+    pub full_sync_requested_at: Option<DateTime<Utc>>,
     /// Whether this was a full listing.
     pub full: bool,
     /// The new incremental watermark (`None` keeps the current one).
@@ -204,6 +207,9 @@ impl ExternalServiceStore {
                  config_enc = coalesce($3, config_enc),
                  sync_watermark = CASE WHEN $3 IS NULL OR $4 THEN sync_watermark END,
                  last_full_sync_at = CASE WHEN $3 IS NULL OR $4 THEN last_full_sync_at END,
+                 full_sync_requested_at = CASE WHEN $3 IS NULL OR $4 THEN full_sync_requested_at
+                                               ELSE clock_timestamp() END,
+                 next_sync_at = CASE WHEN $3 IS NULL OR $4 THEN next_sync_at ELSE now() END,
                  updated_at = now()
              WHERE id = $1 AND deleted_at IS NULL
              RETURNING {COLUMNS}"
@@ -295,7 +301,8 @@ impl ExternalServiceStore {
     }
 
     /// Records the result of a sync: `last_sync_at`, the error (cleared on success), the next
-    /// due time and, on success, the watermark and the full-listing time.
+    /// due time and, on success, the watermark and the full-listing time. A request that
+    /// arrived during the listing keeps the connection due for another run.
     pub async fn record_sync(&self, id: ExternalServiceId, outcome: &SyncOutcome) -> Result<()> {
         sqlx::query(
             "UPDATE external_services SET
@@ -305,14 +312,17 @@ impl ExternalServiceStore {
                  sync_watermark = CASE WHEN $2 IS NULL THEN coalesce($4, sync_watermark)
                                        ELSE sync_watermark END,
                  last_full_sync_at = CASE WHEN $2 IS NULL AND $5 THEN now()
-                                          ELSE last_full_sync_at END
-             WHERE id = $1",
+                                          ELSE last_full_sync_at END,
+                 full_sync_requested_at = CASE WHEN $2 IS NOT NULL OR NOT $5
+                                               THEN full_sync_requested_at END
+             WHERE id = $1 AND full_sync_requested_at IS NOT DISTINCT FROM $6",
         )
         .bind(id)
         .bind(&outcome.error)
         .bind(outcome.next_sync_at)
         .bind(outcome.watermark)
         .bind(outcome.full)
+        .bind(outcome.full_sync_requested_at)
         .execute(&self.pool)
         .await?;
         Ok(())

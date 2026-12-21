@@ -303,6 +303,7 @@ mod tests {
             last_sync_at: None,
             next_sync_at: None,
             last_full_sync_at: None,
+            full_sync_requested_at: None,
             sync_watermark: None,
             last_sync_error: None,
             created_at: Utc::now(),

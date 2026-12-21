@@ -70,9 +70,10 @@ scripts/dev <command>
                     from public GitHub repositories and a released image's binary
                     (SOURCEGULL_MEDIA_IMAGE, default ghcr.io/sourcegull/sourcegull:latest)
   app               build the production image and run it on :7081 (database sourcegull_app)
-  gitlab up|down|seed|logs|test
+  gitlab up|down|seed|logs|test|repositories
                     a real GitLab CE on :8929 with seed data (deploy/docker/dev/gitlab-seed.rb);
                     `test` runs the live tests in crates/codehost-gitlab/tests/live.rs
+                    `repositories` checks the admin API and project system hooks end to end
   gitea up|down|logs
                     a fresh, empty Gitea on :3000 with the site administrator root
                     (compose service `gitea`, profile `gitea`)
@@ -127,7 +128,10 @@ EOF
       compose run --rm ${tty[@]+"${tty[@]}"} -e SOURCEGULL_TEST_GITLAB_URL=http://gitlab.localhost:8929 \
         dev cargo test -p sourcegull-codehost-gitlab --test integration live:: --locked "$@"
       ;;
-    *) echo "usage: scripts/dev gitlab up|down|seed|logs|test" >&2; exit 2 ;;
+    repositories)
+      in_dev sh -ec 'cargo build --locked -p sourcegull && python3 scripts/test/gitlab-repositories.py'
+      ;;
+    *) echo "usage: scripts/dev gitlab up|down|seed|logs|test|repositories" >&2; exit 2 ;;
   esac
 }
 

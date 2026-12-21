@@ -3118,6 +3118,35 @@ enum ExternalServiceKind {
 	FORGEJO
 }
 
+"""
+A batch of repository selection changes on one GitLab connection.
+"""
+input ExternalServiceRepositoriesInput {
+	"""
+	The connection to update.
+	"""
+	externalService: ID!
+	"""
+	GitLab project paths (`group/project`) or numeric project IDs as strings.
+	Paths and IDs are distinct selectors. Use the same form to undo a change.
+	"""
+	repositories: [String!]!
+}
+
+"""
+The result of editing a connection's repository selection.
+"""
+type ExternalServiceRepositoriesPayload {
+	"""
+	Whether the configuration changed and a full sync was requested.
+	"""
+	changed: Boolean!
+	"""
+	Selection or configuration warnings. Check the connection's sync jobs for sync errors.
+	"""
+	warnings: [String!]!
+}
+
 type ExternalServiceSyncError {
 	"""
 	The message.
@@ -5501,6 +5530,16 @@ type MutationRoot {
 	full sync.
 	"""
 	updateExternalService(input: UpdateExternalServiceInput!): ExternalService!
+	"""
+	Adds explicit projects to a GitLab connection and clears matching exact exclusions
+	(site admins only). Changes queue a full sync.
+	"""
+	addRepositoriesToExternalService(input: ExternalServiceRepositoriesInput!): ExternalServiceRepositoriesPayload!
+	"""
+	Removes explicit projects from a GitLab connection and excludes them from active
+	discovery queries (site admins only). Changes queue a full sync.
+	"""
+	removeRepositoriesFromExternalService(input: ExternalServiceRepositoriesInput!): ExternalServiceRepositoriesPayload!
 	"""
 	Deletes a code host connection; repos no other connection mirrors are removed (site
 	admins only). `async` is accepted for compatibility; deletion is always immediate.

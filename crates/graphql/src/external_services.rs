@@ -1,6 +1,7 @@
 //! Code host connections: the `ExternalService` type (with `checkConnection`
 //! and the `syncJobs` history), `externalServices`, `addExternalService`,
-//! `updateExternalService`, `deleteExternalService`, `syncExternalService` and
+//! `updateExternalService`, `addRepositoriesToExternalService`,
+//! `removeRepositoriesFromExternalService`, `deleteExternalService`, `syncExternalService` and
 //! `cancelExternalServiceSync`; plus `validateExternalServiceConfig` (live
 //! validation for the editor), `checkExternalServiceConfig` (a connection check before
 //! saving) and `regenerateExternalServiceWebhookSecret`. Site admins only.
@@ -717,6 +718,25 @@ pub struct UpdateExternalServiceInput {
     pub config: Option<String>,
 }
 
+/// A batch of repository selection changes on one GitLab connection.
+#[derive(InputObject)]
+pub struct ExternalServiceRepositoriesInput {
+    /// The connection to update.
+    external_service: ID,
+    /// GitLab project paths (`group/project`) or numeric project IDs as strings.
+    /// Paths and IDs are distinct selectors. Use the same form to undo a change.
+    repositories: Vec<String>,
+}
+
+/// The result of editing a connection's repository selection.
+#[derive(SimpleObject)]
+pub struct ExternalServiceRepositoriesPayload {
+    /// Whether the configuration changed and a full sync was requested.
+    changed: bool,
+    /// Selection or configuration warnings. Check the connection's sync jobs for sync errors.
+    warnings: Vec<String>,
+}
+
 fn messages(e: &ConfigError) -> Vec<String> {
     match e {
         ConfigError::Syntax(s) => vec![format!("syntax error: {s}")],
@@ -821,6 +841,63 @@ fn require_keyring(svc: &Services) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+async fn edit_repositories(
+    ctx: &Context<'_>,
+    input: ExternalServiceRepositoriesInput,
+    add: bool,
+) -> Result<ExternalServiceRepositoriesPayload> {
+    let actor = require_site_admin(ctx)?;
+    let svc = services(ctx)?;
+    require_keyring(svc)?;
+    let id = parse_external_service_id(&input.external_service)?;
+    if input.repositories.is_empty() {
+        return Err(error(
+            codes::INVALID_INPUT,
+            "Specify at least one repository.",
+        ));
+    }
+    declared::ensure_not_declared(svc, declared::kinds::CONNECTIONS, &id.0.to_string()).await?;
+    let store = svc.db.external_services(svc.keyring.clone());
+    let current = store
+        .get(id)
+        .await
+        .map_err(db_error)?
+        .ok_or_else(|| error(codes::NOT_FOUND, "External service not found."))?;
+
+    // Apply the entire batch to the latest configuration, including concurrent edits and
+    // OAuth token rotations. Project discovery runs in the worker after the lock is released.
+    let locked = store.lock_config(id).await.map_err(db_error)?;
+    let (config, mut warnings) = svc
+        .registry
+        .edit_repositories(current.kind, &locked.config, &input.repositories, add)
+        .map_err(|e| validation_error(&e))?;
+    warnings.extend(validate(svc, current.kind, &config)?);
+    let changed = config != locked.config;
+    if changed {
+        locked
+            .update(&ExternalServiceUpdate {
+                display_name: None,
+                config: Some(config),
+                config_keeps_sync: false,
+            })
+            .await
+            .map_err(db_error)?;
+        audit::record(
+            svc,
+            events::EXTERNAL_SERVICE_UPDATED,
+            Some(actor.user_id),
+            json!({
+                "id": id,
+                "configChanged": true,
+                "repositorySelection": if add { "add" } else { "remove" },
+                "requestedCount": input.repositories.len(),
+            }),
+        )
+        .await;
+    }
+    Ok(ExternalServiceRepositoriesPayload { changed, warnings })
 }
 
 /// Code host connection mutations.
@@ -952,6 +1029,26 @@ impl ExternalServicesMutation {
             service: updated,
             warning: warning(warnings),
         })
+    }
+
+    /// Adds explicit projects to a GitLab connection and clears matching exact exclusions
+    /// (site admins only). Changes queue a full sync.
+    async fn add_repositories_to_external_service(
+        &self,
+        ctx: &Context<'_>,
+        input: ExternalServiceRepositoriesInput,
+    ) -> Result<ExternalServiceRepositoriesPayload> {
+        edit_repositories(ctx, input, true).await
+    }
+
+    /// Removes explicit projects from a GitLab connection and excludes them from active
+    /// discovery queries (site admins only). Changes queue a full sync.
+    async fn remove_repositories_from_external_service(
+        &self,
+        ctx: &Context<'_>,
+        input: ExternalServiceRepositoriesInput,
+    ) -> Result<ExternalServiceRepositoriesPayload> {
+        edit_repositories(ctx, input, false).await
     }
 
     /// Deletes a code host connection; repos no other connection mirrors are removed (site
